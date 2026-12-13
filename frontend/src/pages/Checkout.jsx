@@ -66,7 +66,11 @@ const Checkout = () => {
   const isTamilNadu = isStateSelected && (formData.state.toLowerCase().trim() === 'tamil nadu' || formData.state.toLowerCase().trim() === 'tn');
   
   const getItemShippingRate = (item) => {
-    const isMini = (item.name || '').toLowerCase().includes('mini') || item.size === 'mini';
+    const name = (item.name || '').toLowerCase();
+    if (name.includes('shena') || name.includes('pushup board')) {
+      return isTamilNadu ? 0 : 100;
+    }
+    const isMini = name.includes('mini') || item.size === 'mini';
     if (isTamilNadu) {
       return isMini ? 50 : 80;
     }
@@ -76,7 +80,7 @@ const Checkout = () => {
   const getShippingCost = () => {
     // Only calculate shipping when state is selected
     if (!isStateSelected) return null;
-    
+
     return cartItems.reduce((total, item) => {
       const rate = getItemShippingRate(item);
       return total + (rate * (item.quantity || 1));
@@ -419,9 +423,10 @@ const Checkout = () => {
 
           <button 
             type="submit"
-            className="w-full bg-primary-text text-white py-5 font-bold uppercase tracking-widest text-lg hover:bg-luxury-gold transition-colors flex items-center justify-center gap-2"
+            disabled={cartItems.length === 0}
+            className="w-full bg-primary-text text-white py-5 font-bold uppercase tracking-widest text-lg hover:bg-luxury-gold transition-colors flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            {isStateSelected ? `Review Order - Rs. ${finalTotal.toLocaleString()}` : 'Review Order'}
+            {cartItems.length === 0 ? 'Your Cart is Empty' : (isStateSelected ? `Review Order - Rs. ${finalTotal.toLocaleString()}` : 'Review Order')}
           </button>
         </form>
 

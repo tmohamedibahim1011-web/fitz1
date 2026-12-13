@@ -359,10 +359,10 @@ const Home = () => {
             className="text-center mb-16"
           >
             <h2 className="text-outfit font-extrabold text-3xl md:text-5xl uppercase tracking-tighter text-primary-text">The Pro Collection</h2>
-            <p className="text-secondary-text mt-4 text-sm md:text-base">We don't make a hundred mediocre products. We make two perfect ones.</p>
+            <p className="text-secondary-text mt-4 text-sm md:text-base">We don't make a hundred mediocre products. We craft only the essentials — perfected.</p>
           </motion.div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-12 lg:gap-24 max-w-5xl mx-auto">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-10 lg:gap-12 max-w-6xl mx-auto">
             {isLoading ? (
               <div className="col-span-2 flex justify-center py-12">
                 <Loader2 className="animate-spin text-luxury-gold" size={40} />

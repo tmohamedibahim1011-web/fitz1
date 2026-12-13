@@ -10,6 +10,7 @@ import axios from 'axios';
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
 import fitzLogo from '../../assets/fitz1.webp';
+import { resolveProductImage } from '../../utils/productUtils';
 
 const AdminDashboard = () => {
   const navigate = useNavigate();
@@ -106,11 +107,11 @@ const AdminDashboard = () => {
     material: '',
     image: '',
     hoverImage: '',
+    imagesText: '',
     badge: '',
     stock: '50',
     colors: [
-      { id: 'natural', name: 'Natural Finish', hex: '#D7CCC8', priceOffset: 0 },
-      { id: 'black', name: 'Shadow Black', hex: '#1C1C1C', priceOffset: 100 }
+      { id: 'natural-wood', name: 'Natural Wood', hex: '#C68642', priceOffset: 0, image: '', hoverImage: '' }
     ]
   });
 
@@ -174,14 +175,21 @@ const AdminDashboard = () => {
         price: product.basePrice?.toString() || '',
         size: product.size || 'regular',
         material: product.material || '',
-        image: product.image || '',
-        hoverImage: product.hoverImage || '',
+        image: product.image || product.colors?.[0]?.image || '',
+        hoverImage: product.hoverImage || product.colors?.[0]?.hoverImage || '',
+        imagesText: Array.isArray(product.images) ? product.images.join('\n') : '',
         badge: product.badge || '',
         stock: product.stock?.toString() || '50',
-        colors: product.colors || [
-          { id: 'natural', name: 'Natural Finish', hex: '#D7CCC8', priceOffset: 0 },
-          { id: 'black', name: 'Shadow Black', hex: '#1C1C1C', priceOffset: 100 }
-        ]
+        colors: product.colors && product.colors.length > 0
+          ? product.colors.map(c => ({
+              id: c.id || '',
+              name: c.name || '',
+              hex: c.hex || '#C68642',
+              priceOffset: c.priceOffset ?? 0,
+              image: c.image || '',
+              hoverImage: c.hoverImage || ''
+            }))
+          : [{ id: 'natural-wood', name: 'Natural Wood', hex: '#C68642', priceOffset: 0, image: '', hoverImage: '' }]
       });
     } else {
       setEditingProduct(null);
@@ -193,27 +201,82 @@ const AdminDashboard = () => {
         material: '',
         image: '',
         hoverImage: '',
+        imagesText: '',
         badge: '',
         stock: '50',
         colors: [
-          { id: 'natural', name: 'Natural Finish', hex: '#D7CCC8', priceOffset: 0 },
-          { id: 'black', name: 'Shadow Black', hex: '#1C1C1C', priceOffset: 100 }
+          { id: 'natural-wood', name: 'Natural Wood', hex: '#C68642', priceOffset: 0, image: '', hoverImage: '' }
         ]
       });
     }
     setShowProductModal(true);
   };
 
+  const handleColorChange = (index, field, value) => {
+    const updatedColors = productForm.colors.map((c, idx) => {
+      if (idx !== index) return c;
+      const next = { ...c, [field]: field === 'priceOffset' ? (parseFloat(value) || 0) : value };
+      if (field === 'name' && !editingProduct) {
+        next.id = value.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-') || `color-${idx + 1}`;
+      }
+      return next;
+    });
+    setProductForm({ ...productForm, colors: updatedColors });
+  };
+
+  const addColorOption = () => {
+    setProductForm({
+      ...productForm,
+      colors: [
+        ...productForm.colors,
+        { id: `finish-${productForm.colors.length + 1}`, name: 'New Finish', hex: '#1C1C1C', priceOffset: 0, image: '', hoverImage: '' }
+      ]
+    });
+  };
+
+  const removeColorOption = (index) => {
+    if (productForm.colors.length <= 1) return;
+    setProductForm({
+      ...productForm,
+      colors: productForm.colors.filter((_, idx) => idx !== index)
+    });
+  };
+
   const saveProduct = async (e) => {
     e.preventDefault();
     try {
       const token = localStorage.getItem('adminToken');
+      const parsedImages = productForm.imagesText
+        .split(/[\n,]+/)
+        .map(s => s.trim())
+        .filter(Boolean);
+
+      const primaryImage = productForm.image.trim() || parsedImages[0] || productForm.colors[0]?.image || '';
+      const primaryHover = productForm.hoverImage.trim() || parsedImages[1] || productForm.colors[0]?.hoverImage || primaryImage;
+      const finalImages = parsedImages.length > 0 ? parsedImages : [primaryImage, primaryHover].filter(Boolean);
+
+      const sanitizedColors = productForm.colors.map((c, idx) => ({
+        id: c.id?.trim() || c.name?.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-') || `finish-${idx + 1}`,
+        name: c.name?.trim() || 'Standard',
+        hex: c.hex || '#C68642',
+        priceOffset: Number(c.priceOffset) || 0,
+        image: c.image?.trim() || primaryImage,
+        hoverImage: c.hoverImage?.trim() || primaryHover
+      }));
+
       const productData = {
-        ...productForm,
+        name: productForm.name,
+        description: productForm.description,
+        size: productForm.size,
+        material: productForm.material,
+        badge: productForm.badge,
+        image: primaryImage,
+        hoverImage: primaryHover,
+        images: [...new Set(finalImages)],
+        colors: sanitizedColors,
         basePrice: parseFloat(productForm.price),
-        stock: parseInt(productForm.stock)
+        stock: parseInt(productForm.stock, 10)
       };
-      delete productData.price;
 
       const headers = token ? { Authorization: `Bearer ${token}` } : {};
 
@@ -939,8 +1002,9 @@ const AdminDashboard = () => {
 
   // Filter Logic
   const filteredOrders = orders.filter(o => {
-    const orderItemsString = o.items.map(i => i.name).join(' ');
-    const productMatch = filterProduct === 'All' || orderItemsString.includes(filterProduct);
+    const productMatch = filterProduct === 'All' || o.items.some(i =>
+      (i.name || '').toLowerCase().includes(filterProduct.toLowerCase())
+    );
 
     // Variant / Color match
     let variantMatch = true;
@@ -1300,8 +1364,17 @@ const AdminDashboard = () => {
                       <Filter size={16} className="text-secondary-text" />
                       <select value={filterProduct} onChange={(e) => setFilterProduct(e.target.value)} className="bg-transparent text-xs font-bold uppercase tracking-widest text-primary-text outline-none cursor-pointer">
                         <option value="All">All Products</option>
-                        <option value="Regular">Pro Series Regular</option>
-                        <option value="Mini">Mini Parallettes</option>
+                        {products.length > 0 ? (
+                          products.map((p) => (
+                            <option key={p._id} value={p.name}>{p.name}</option>
+                          ))
+                        ) : (
+                          <>
+                            <option value="Regular">Pro Series Regular</option>
+                            <option value="Mini">Mini Parallettes</option>
+                            <option value="SHENA PUSHUP BOARD">SHENA PUSHUP BOARD</option>
+                          </>
+                        )}
                       </select>
                     </div>
                   </div>
@@ -1554,10 +1627,17 @@ const AdminDashboard = () => {
                       <tr key={product._id} className="border-b border-black/5 hover:bg-secondary-white/20 transition-colors text-sm">
                         <td className="p-4">
                           <div className="flex items-center gap-4">
-                            <img src={product.image || product.colors?.[0]?.image || ''} alt={product.name} className="w-12 h-12 object-cover rounded" />
+                            <img src={resolveProductImage(product, product.colors?.[0])} alt={product.name} className="w-12 h-12 object-cover rounded bg-secondary-white" />
                             <div>
                               <p className="font-bold text-primary-text">{product.name}</p>
-                              <p className="text-[10px] text-secondary-text">{product.material}</p>
+                              <p className="text-[10px] text-secondary-text">
+                                {product.material}
+                                {product.colors?.length === 1
+                                  ? ` • Single Color (${product.colors[0].name})`
+                                  : product.colors?.length > 1
+                                    ? ` • ${product.colors.length} Colors`
+                                    : ''}
+                              </p>
                             </div>
                           </div>
                         </td>
@@ -2356,7 +2436,7 @@ const AdminDashboard = () => {
                 </div>
                 <div>
                   <label className="block text-[10px] font-bold uppercase tracking-widest text-secondary-text mb-1">Description</label>
-                  <textarea value={productForm.description} onChange={(e) => setProductForm({ ...productForm, description: e.target.value })} rows={3} className="w-full border border-black/10 px-3 py-2 text-xs font-bold uppercase tracking-widest text-primary-text outline-none" />
+                  <textarea value={productForm.description} onChange={(e) => setProductForm({ ...productForm, description: e.target.value })} rows={3} className="w-full border border-black/10 px-3 py-2 text-xs text-primary-text outline-none" />
                 </div>
                 <div className="grid grid-cols-2 gap-4">
                   <div>
@@ -2412,21 +2492,80 @@ const AdminDashboard = () => {
                     <select value={productForm.size} onChange={(e) => setProductForm({ ...productForm, size: e.target.value })} className="w-full border border-black/10 px-3 py-2 text-xs font-bold uppercase tracking-widest text-primary-text outline-none cursor-pointer bg-white">
                       <option value="regular">Regular</option>
                       <option value="mini">Mini</option>
+                      <option value="standard">Standard</option>
                     </select>
                   </div>
                   <div>
                     <label className="block text-[10px] font-bold uppercase tracking-widest text-secondary-text mb-1">Badge</label>
-                    <input type="text" value={productForm.badge} onChange={(e) => setProductForm({ ...productForm, badge: e.target.value })} placeholder="e.g., Signature Series" className="w-full border border-black/10 px-3 py-2 text-xs font-bold uppercase tracking-widest text-primary-text outline-none" />
+                    <input type="text" value={productForm.badge} onChange={(e) => setProductForm({ ...productForm, badge: e.target.value })} placeholder="e.g., New Arrival" className="w-full border border-black/10 px-3 py-2 text-xs font-bold uppercase tracking-widest text-primary-text outline-none" />
                   </div>
                 </div>
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-[10px] font-bold uppercase tracking-widest text-secondary-text mb-1">Image URL / Path</label>
-                    <input type="text" value={productForm.image} onChange={(e) => setProductForm({ ...productForm, image: e.target.value })} className="w-full border border-black/10 px-3 py-2 text-xs font-bold uppercase tracking-widest text-primary-text outline-none" />
+                    <label className="block text-[10px] font-bold uppercase tracking-widest text-secondary-text mb-1">Primary Image URL / Path</label>
+                    <input type="text" value={productForm.image} onChange={(e) => setProductForm({ ...productForm, image: e.target.value })} placeholder="https://..." className="w-full border border-black/10 px-3 py-2 text-xs text-primary-text outline-none" />
                   </div>
                   <div>
                     <label className="block text-[10px] font-bold uppercase tracking-widest text-secondary-text mb-1">Hover Image URL / Path</label>
-                    <input type="text" value={productForm.hoverImage} onChange={(e) => setProductForm({ ...productForm, hoverImage: e.target.value })} className="w-full border border-black/10 px-3 py-2 text-xs font-bold uppercase tracking-widest text-primary-text outline-none" />
+                    <input type="text" value={productForm.hoverImage} onChange={(e) => setProductForm({ ...productForm, hoverImage: e.target.value })} placeholder="https://..." className="w-full border border-black/10 px-3 py-2 text-xs text-primary-text outline-none" />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold uppercase tracking-widest text-secondary-text mb-1">Gallery Image URLs (one per line)</label>
+                  <textarea value={productForm.imagesText} onChange={(e) => setProductForm({ ...productForm, imagesText: e.target.value })} rows={3} placeholder="https://i.ibb.co/..." className="w-full border border-black/10 px-3 py-2 text-xs text-primary-text outline-none font-mono" />
+                </div>
+                <div className="border-t border-black/10 pt-4">
+                  <div className="flex justify-between items-center mb-2">
+                    <label className="block text-[10px] font-bold uppercase tracking-widest text-secondary-text">
+                      Colors / Finishes ({productForm.colors.length === 1 ? 'Single Color' : `${productForm.colors.length} Colors`})
+                    </label>
+                    <button type="button" onClick={addColorOption} className="text-[10px] font-bold uppercase tracking-widest text-luxury-gold hover:underline">
+                      + Add Color
+                    </button>
+                  </div>
+                  <div className="space-y-2">
+                    {productForm.colors.map((color, idx) => (
+                      <div key={idx} className="grid grid-cols-12 gap-2 items-center bg-secondary-white/60 p-2 border border-black/5">
+                        <input
+                          type="text"
+                          value={color.name}
+                          onChange={(e) => handleColorChange(idx, 'name', e.target.value)}
+                          placeholder="Color name"
+                          className="col-span-4 border border-black/10 px-2 py-1.5 text-xs bg-white outline-none"
+                        />
+                        <input
+                          type="color"
+                          value={color.hex || '#C68642'}
+                          onChange={(e) => handleColorChange(idx, 'hex', e.target.value)}
+                          className="col-span-2 h-8 w-full border border-black/10 bg-white cursor-pointer"
+                          title="Swatch color"
+                        />
+                        <input
+                          type="number"
+                          value={color.priceOffset}
+                          onChange={(e) => handleColorChange(idx, 'priceOffset', e.target.value)}
+                          placeholder="+Rs"
+                          className="col-span-2 border border-black/10 px-2 py-1.5 text-xs bg-white outline-none"
+                          title="Price offset"
+                        />
+                        <input
+                          type="text"
+                          value={color.image || ''}
+                          onChange={(e) => handleColorChange(idx, 'image', e.target.value)}
+                          placeholder="Image URL (optional)"
+                          className="col-span-3 border border-black/10 px-2 py-1.5 text-xs bg-white outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => removeColorOption(idx)}
+                          disabled={productForm.colors.length <= 1}
+                          className="col-span-1 text-red-500 hover:text-red-700 disabled:opacity-30 flex justify-center"
+                          title="Remove color"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    ))}
                   </div>
                 </div>
                 <div className="flex justify-end gap-3 pt-4 border-t border-black/10">

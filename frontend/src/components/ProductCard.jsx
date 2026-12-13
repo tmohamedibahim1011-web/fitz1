@@ -1,19 +1,16 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Star, ShoppingBag, X, Check, AlertTriangle } from 'lucide-react';
+import { ShoppingBag, X, Check, AlertTriangle } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import toast from 'react-hot-toast';
-
-import regularnatural from '../assets/products/regularnatural.webp';
-import regularblack from '../assets/products/regularblack.webp';
-import mininatural from '../assets/products/mininatural.webp';
-import miniblack from '../assets/products/miniblack.webp';
-
-const DEFAULT_COLORS = [
-  { id: 'natural', name: 'Natural Finish', hex: '#D7CCC8', priceOffset: 0, image: '', hoverImage: '' },
-  { id: 'black', name: 'Shadow Black', hex: '#1C1C1C', priceOffset: 100, image: '', hoverImage: '' },
-];
+import {
+  DEFAULT_COLORS,
+  isMiniProduct,
+  isParalletteProduct,
+  resolveProductImage,
+  resolveHoverImage,
+} from '../utils/productUtils';
 
 const ProductCard = ({ product, index }) => {
   const [showQuickAdd, setShowQuickAdd] = useState(false);
@@ -24,54 +21,22 @@ const ProductCard = ({ product, index }) => {
   const isOutOfStock = product.stock !== undefined && product.stock < 1;
   const showLowStock = product.stock !== undefined && product.stock > 0 && product.stock <= 10;
   const colors = product.colors && product.colors.length > 0 ? product.colors : DEFAULT_COLORS;
+  const isSingleColor = colors.length === 1;
   const basePrice = product.basePrice || 0;
+  const isParallette = isParalletteProduct(product);
 
-  // Get image based on selected color
-  const getProductImage = () => {
-    const isMini = product?.name?.toLowerCase().includes('mini');
-    const isBlack = (selectedColor && selectedColor.id === 'black') || 
-                    (!selectedColor && colors[0]?.id === 'black');
-    
-    if (isMini && isBlack) return miniblack;
-    if (isMini && !isBlack) return mininatural;
-    if (!isMini && isBlack) return regularblack;
-    if (!isMini && !isBlack) return regularnatural;
-
-    if (selectedColor && selectedColor.image) {
-      return selectedColor.image;
-    }
-    return product.colors?.[0]?.image || product.image || '';
-  };
-
-  const getHoverImage = () => {
-    if (selectedColor && selectedColor.hoverImage) {
-      return selectedColor.hoverImage;
-    }
-    return product.colors?.[0]?.hoverImage || product.hoverImage || '';
-  };
-
-  const handleColorSelect = (color, idx) => {
+  const handleColorSelect = (color) => {
     setSelectedColor(color);
   };
 
-  const handleQuickAdd = (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    
-    if (!selectedColor) {
-      toast.error('Please select a finish first.');
-      return;
-    }
-
-    const isSelectedColorOutOfStock = selectedColor.stock !== undefined && selectedColor.stock < 1;
+  const addSingleOrSelected = (colorToAdd) => {
+    const isSelectedColorOutOfStock = colorToAdd.stock !== undefined && colorToAdd.stock < 1;
     if (isOutOfStock || isSelectedColorOutOfStock) {
       toast.error('This option is out of stock.');
       return;
     }
 
-    const finalPrice = basePrice + (selectedColor.priceOffset || 0);
-    const imageToUse = getProductImage();
-
+    const imageToUse = resolveProductImage(product, colorToAdd);
     addToCart(
       {
         id: productId,
@@ -80,17 +45,33 @@ const ProductCard = ({ product, index }) => {
         image: imageToUse
       },
       1,
-      { id: selectedColor.id, name: selectedColor.name, priceOffset: selectedColor.priceOffset }
+      { id: colorToAdd.id, name: colorToAdd.name, priceOffset: colorToAdd.priceOffset || 0 }
     );
-    
-    toast.success(`${product.name} (${selectedColor.name}) added to cart!`);
+
+    toast.success(`${product.name} (${colorToAdd.name}) added to cart!`);
     setShowQuickAdd(false);
     setSelectedColor(null);
+  };
+
+  const handleQuickAdd = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+
+    if (!selectedColor) {
+      toast.error('Please select a finish first.');
+      return;
+    }
+
+    addSingleOrSelected(selectedColor);
   };
 
   const openQuickAdd = (e) => {
     e.preventDefault();
     e.stopPropagation();
+    if (isSingleColor) {
+      addSingleOrSelected(colors[0]);
+      return;
+    }
     setShowQuickAdd(true);
     // Set first in-stock color as default
     if (!selectedColor && colors.length > 0) {
@@ -112,9 +93,10 @@ const ProductCard = ({ product, index }) => {
   const isSelectedColorLowStock = selectedColor && selectedColor.stock !== undefined && selectedColor.stock > 0 && selectedColor.stock <= 10;
 
   const currentPrice = basePrice + (selectedColor?.priceOffset || 0);
-  const currentImage = getProductImage();
-  const hoverImage = getHoverImage(); // we can leave hoverImage as is, though the user might not even use it
-  const objectPos = product?.name?.toLowerCase().includes('mini') ? 'center' : 'center 48%';
+  const currentImage = resolveProductImage(product, selectedColor);
+  const hoverImage = resolveHoverImage(product, selectedColor);
+  const objectPos = isParallette ? (isMiniProduct(product) ? 'center' : 'center 48%') : 'center';
+  const imgScaleClass = isParallette ? 'scale-110 group-hover:scale-115' : 'scale-100 group-hover:scale-105';
 
   return (
     <motion.div
@@ -152,7 +134,7 @@ const ProductCard = ({ product, index }) => {
             src={currentImage}
             alt={product.name}
             loading="lazy"
-            className="absolute inset-0 w-full h-full object-cover transform transition-transform duration-700 ease-out scale-110 group-hover:scale-115"
+            className={`absolute inset-0 w-full h-full object-cover transform transition-transform duration-700 ease-out ${imgScaleClass}`}
             style={{ objectPosition: objectPos }}
           />
           
@@ -161,7 +143,7 @@ const ProductCard = ({ product, index }) => {
               src={hoverImage}
               alt={`${product.name} alternate`}
               loading="lazy"
-              className="absolute inset-0 w-full h-full object-cover opacity-0 group-hover:opacity-100 transform transition-all duration-700 ease-out scale-110 group-hover:scale-115"
+              className={`absolute inset-0 w-full h-full object-cover opacity-0 group-hover:opacity-100 transform transition-all duration-700 ease-out ${imgScaleClass}`}
               style={{ objectPosition: objectPos }}
             />
           )}
@@ -295,23 +277,25 @@ const ProductCard = ({ product, index }) => {
         <p className="text-secondary-text text-sm mb-3">{product.material}</p>
         
         <div className="mt-auto flex items-center justify-between mb-3">
-          <div className="flex gap-1">
+          <div className="flex items-center gap-2">
             {colors.map((color, idx) => {
               const isColorOutOfStock = color.stock !== undefined && color.stock < 1;
               return (
                 <button
                   key={color.id || idx}
-                  onClick={(e) => { 
-                    e.preventDefault(); 
-                    e.stopPropagation(); 
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
                     if (isColorOutOfStock) {
                       toast.error(`${color.name} is out of stock.`);
                       return;
                     }
-                    openQuickAdd(e); 
-                    handleColorSelect(color, idx); 
+                    if (!isSingleColor) {
+                      openQuickAdd(e);
+                      handleColorSelect(color);
+                    }
                   }}
-                  className={`relative w-5 h-5 rounded-full border ${selectedColor?.id === color.id ? 'border-luxury-gold ring-1 ring-luxury-gold' : 'border-gray-300'} ${isColorOutOfStock ? 'opacity-40 cursor-not-allowed' : ''}`}
+                  className={`relative w-5 h-5 rounded-full border ${isSingleColor || selectedColor?.id === color.id ? 'border-luxury-gold ring-1 ring-luxury-gold' : 'border-gray-300'} ${isColorOutOfStock ? 'opacity-40 cursor-not-allowed' : ''}`}
                   style={{ backgroundColor: color.hex }}
                   title={`${color.name} ${isColorOutOfStock ? '(Out of Stock)' : ''}`}
                 >
@@ -323,6 +307,9 @@ const ProductCard = ({ product, index }) => {
                 </button>
               );
             })}
+            {isSingleColor && (
+              <span className="text-xs text-secondary-text">{colors[0].name}</span>
+            )}
           </div>
         </div>
 

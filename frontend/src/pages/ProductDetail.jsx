@@ -1,22 +1,18 @@
 import { useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Minus, Plus, ChevronDown, Check, Shield, Truck, RotateCcw, Loader2, AlertTriangle } from 'lucide-react';
+import { Minus, Plus, ChevronDown, Check, Shield, Truck, Loader2, AlertTriangle } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import toast from 'react-hot-toast';
 import axios from 'axios';
-import regularDim from '../assets/dimension/regualr.jpeg';
-import miniDim from '../assets/dimension/min.jpeg';
-
-import regularnatural from '../assets/products/regularnatural.webp';
-import regularblack from '../assets/products/regularblack.webp';
-import mininatural from '../assets/products/mininatural.webp';
-import miniblack from '../assets/products/miniblack.webp';
-
-const DEFAULT_COLORS = [
-  { id: 'natural', name: 'Natural Finish', hex: '#D7CCC8', priceOffset: 0 },
-  { id: 'black', name: 'Shadow Black', hex: '#1C1C1C', priceOffset: 100 },
-];
+import {
+  DEFAULT_COLORS,
+  isMiniProduct,
+  isParalletteProduct,
+  resolveProductImage,
+  getDimensionImage,
+  getProductGalleryImages,
+} from '../utils/productUtils';
 
 const ProductDetail = () => {
   const { id } = useParams();
@@ -36,7 +32,11 @@ const ProductDetail = () => {
         setIsLoading(true);
         const res = await axios.get(`${import.meta.env.VITE_API_URL}/products/${id}`);
         if (res.data.success) {
-          setProduct(res.data.product);
+          const fetched = res.data.product;
+          setProduct(fetched);
+          setActiveImage(0);
+          const fetchedColors = fetched?.colors?.length > 0 ? fetched.colors : DEFAULT_COLORS;
+          setSelectedColor(fetchedColors.length === 1 ? fetchedColors[0] : null);
         }
       } catch (error) {
         console.error('Failed to fetch product:', error);
@@ -47,26 +47,22 @@ const ProductDetail = () => {
     if (id) fetchProduct();
   }, [id]);
 
-  const colors = product?.colors || DEFAULT_COLORS;
+  const colors = product?.colors && product.colors.length > 0 ? product.colors : DEFAULT_COLORS;
+  const isSingleColor = colors.length === 1;
   const showLowStock = product?.stock !== undefined && product.stock > 0 && product.stock <= 10;
   const isOutOfStock = product?.stock !== undefined && product.stock < 1;
-  const isMini = product?.size === 'mini' || product?.name?.toLowerCase().includes('mini');
-  const isBlack = selectedColor?.id === 'black';
+  const isParallette = isParalletteProduct(product);
+  const isMini = isMiniProduct(product);
   const isColoured = product?.name?.toLowerCase().includes('coloured') || product?.name?.toLowerCase().includes('colored');
 
   const isSelectedColorOutOfStock = selectedColor && selectedColor.stock !== undefined && selectedColor.stock < 1;
   const isSelectedColorLowStock = selectedColor && selectedColor.stock !== undefined && selectedColor.stock > 0 && selectedColor.stock <= 10;
 
-  let localImage = '';
-  if (isMini && isBlack) localImage = miniblack;
-  if (isMini && !isBlack) localImage = mininatural;
-  if (!isMini && isBlack) localImage = regularblack;
-  if (!isMini && !isBlack) localImage = regularnatural;
-
-  const currentImage = localImage || selectedColor?.image || product?.colors?.[0]?.image || product?.image || '';
+  const currentImage = resolveProductImage(product, selectedColor);
 
   const handleAddToCart = () => {
-    if (!selectedColor) {
+    const colorToUse = selectedColor || (isSingleColor ? colors[0] : null);
+    if (!colorToUse) {
       toast.error('Please select a finish before adding to cart.');
       return;
     }
@@ -82,10 +78,10 @@ const ProductDetail = () => {
         id: product._id,
         name: product.name,
         price: product.basePrice,
-        image: currentImage
+        image: resolveProductImage(product, colorToUse)
       },
       quantity,
-      { id: selectedColor.id, name: selectedColor.name, priceOffset: selectedColor.priceOffset }
+      { id: colorToUse.id, name: colorToUse.name, priceOffset: colorToUse.priceOffset || 0 }
     );
     setTimeout(() => {
       setIsAdding(false);
@@ -112,23 +108,23 @@ const ProductDetail = () => {
     );
   }
 
-  const dimensionImg = isMini ? miniDim : regularDim;
-  const images = [currentImage, dimensionImg].filter(Boolean);
-  const isDimensionImgActive = images[activeImage] === dimensionImg;
+  const dimensionImg = getDimensionImage(product);
+  const images = getProductGalleryImages(product, selectedColor);
+  const isDimensionImgActive = Boolean(dimensionImg && images[activeImage] === dimensionImg);
   const currentPrice = (product.basePrice || 0) + (selectedColor?.priceOffset || 0);
 
-  const objectPosition = isDimensionImgActive 
-    ? 'center' 
+  const objectPosition = isDimensionImgActive || !isParallette
+    ? 'center'
     : (isMini ? 'center' : 'center 48%');
 
-  const baseScale = 1.10;
+  const baseScale = isParallette ? 1.10 : 1.0;
 
-  const initialScale = isDimensionImgActive 
-    ? 1.0 
+  const initialScale = isDimensionImgActive
+    ? 1.0
     : baseScale + 0.05;
 
-  const animateScale = isDimensionImgActive 
-    ? 1.0 
+  const animateScale = isDimensionImgActive
+    ? 1.0
     : baseScale;
 
   return (
@@ -155,7 +151,7 @@ const ProductDetail = () => {
                     <img 
                       src={img} 
                       alt={`Thumbnail ${idx}`} 
-                      className={`w-full h-full object-cover ${idx === 0 ? 'scale-110' : ''}`}
+                      className={`w-full h-full object-cover ${idx === 0 && isParallette ? 'scale-110' : ''}`}
                       style={{ objectPosition: idx === 0 ? objectPosition : 'center' }}
                     />
                   </button>
@@ -224,7 +220,7 @@ const ProductDetail = () => {
               <div className="mb-10">
                 <div className="flex justify-between items-end mb-4">
                   <h3 className="text-sm font-bold uppercase tracking-widest text-primary-text">
-                    Select Finish <span className="text-red-500">*</span>
+                    {isSingleColor ? 'Finish' : <>Select Finish <span className="text-red-500">*</span></>}
                   </h3>
                   <span className="text-xs font-medium text-secondary-text">
                     {selectedColor 
@@ -238,7 +234,7 @@ const ProductDetail = () => {
                       : 'None selected'}
                   </span>
                 </div>
-                <div className="flex gap-4">
+                <div className="flex gap-4 items-center">
                   {colors.map((color) => {
                     const isColorOutOfStock = color.stock !== undefined && color.stock < 1;
                     return (
@@ -266,6 +262,9 @@ const ProductDetail = () => {
                       </button>
                     );
                   })}
+                  {isSingleColor && (
+                    <span className="text-xs text-secondary-text">Single signature wood finish</span>
+                  )}
                 </div>
               </div>
 
@@ -317,7 +316,7 @@ const ProductDetail = () => {
               <div className="space-y-1">
                 {[
                   { 
-                    title: 'Dimensions & Specs', 
+                    title: isParallette ? 'Dimensions & Specs' : 'Specifications & Highlights', 
                     content: (
                       <div className="space-y-4">
                         {product.features && product.features.length > 0 ? (
@@ -325,19 +324,21 @@ const ProductDetail = () => {
                             {product.features.map((f, i) => <li key={i}>{f}</li>)}
                           </ul>
                         ) : (
-                          <p className="mb-4 text-xs font-light text-secondary-text">Standard specifications apply. Precise blueprint dimensions shown below:</p>
+                          <p className="mb-4 text-xs font-light text-secondary-text">{product.description}</p>
                         )}
-                        <div className="mt-4 border border-black/5 rounded-2xl overflow-hidden bg-secondary-white max-w-sm mx-auto shadow-sm">
-                          <div className="bg-white px-4 py-2 border-b border-black/5 flex justify-between items-center">
-                            <span className="text-[9px] uppercase tracking-widest text-secondary-text font-bold">Dimension Guide</span>
-                            <span className="text-[9px] uppercase tracking-widest text-luxury-gold font-bold">{product.size === 'mini' ? 'Mini Parallettes' : 'Pro Series'}</span>
+                        {isParallette && dimensionImg && (
+                          <div className="mt-4 border border-black/5 rounded-2xl overflow-hidden bg-secondary-white max-w-sm mx-auto shadow-sm">
+                            <div className="bg-white px-4 py-2 border-b border-black/5 flex justify-between items-center">
+                              <span className="text-[9px] uppercase tracking-widest text-secondary-text font-bold">Dimension Guide</span>
+                              <span className="text-[9px] uppercase tracking-widest text-luxury-gold font-bold">{isMini ? 'Mini Parallettes' : 'Pro Series'}</span>
+                            </div>
+                            <img 
+                              src={dimensionImg} 
+                              alt={`${product.name} Dimensions`} 
+                              className="w-full h-auto object-contain bg-white hover:scale-105 transition-transform duration-500"
+                            />
                           </div>
-                          <img 
-                            src={product.size === 'mini' ? miniDim : regularDim} 
-                            alt={`${product.name} Dimensions`} 
-                            className="w-full h-auto object-contain bg-white hover:scale-105 transition-transform duration-500"
-                          />
-                        </div>
+                        )}
                       </div>
                     )
                   },
@@ -351,11 +352,14 @@ const ProductDetail = () => {
                           <li>Tamil Nadu: 2-3 working days (may take longer in remote areas).</li>
                           <li>Other States: 4-5 working days (may take longer in remote areas).</li>
                         </ul>
-              
+                        <p><strong>Shipping Charges:</strong> {isParallette ? (isMini ? 'Tamil Nadu: Rs. 50 • Other States: Rs. 80' : 'Tamil Nadu: Rs. 80 • Other States: Rs. 100') : 'Free shipping within Tamil Nadu. Other states: Rs. 100 shipping charge applies.'}</p>
                       </div>
                     )
                   },
-                  { title: 'Wood Care', content: 'Wipe with a slightly damp cloth after use. Store in a dry place away from direct sunlight and rain to prevent cracks. We recommend lightly oiling with natural mineral oil every 6 months to keep the wood supple and prevent drying. The Regular parallettes have a 45mm grip thickness; the Mini parallettes also have a 45mm grip thickness.' }
+                  { title: 'Wood Care', content: isParallette
+                    ? 'Wipe with a slightly damp cloth after use. Store in a dry place away from direct sunlight and rain to prevent cracks. We recommend lightly oiling with natural mineral oil every 6 months to keep the wood supple and prevent drying. The Regular parallettes have a 45mm grip thickness; the Mini parallettes also have a 45mm grip thickness.'
+                    : 'Wipe with a slightly damp cloth after use. Store in a dry place away from direct sunlight and rain to prevent cracks. We recommend lightly oiling with natural mineral oil every 6 months to keep the hardwood supple and prevent drying.'
+                  }
                 ].map((item, idx) => (
                   <div key={idx} className="border-b border-black/10 overflow-hidden">
                     <button 

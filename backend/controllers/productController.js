@@ -23,20 +23,44 @@ const getProduct = async (req, res) => {
 
 const sanitizeProductData = (data) => {
   const sanitized = { ...data };
+
+  if (Array.isArray(sanitized.images)) {
+    sanitized.images = sanitized.images
+      .map(img => (typeof img === 'string' ? img.trim() : ''))
+      .filter(Boolean);
+  }
+
+  if (Array.isArray(sanitized.features)) {
+    sanitized.features = sanitized.features
+      .map(f => (typeof f === 'string' ? f.trim() : ''))
+      .filter(Boolean);
+  }
+
+  const fallbackImage = sanitized.image || sanitized.images?.[0] || sanitized.colors?.[0]?.image || '/products/regularnatural.jpeg';
+  const fallbackHover = sanitized.hoverImage || sanitized.images?.[1] || sanitized.colors?.[0]?.hoverImage || fallbackImage;
+
+  sanitized.image = fallbackImage;
+  sanitized.hoverImage = fallbackHover;
+
+  if (!sanitized.images || sanitized.images.length === 0) {
+    sanitized.images = [...new Set([fallbackImage, fallbackHover].filter(Boolean))];
+  }
+
   if (sanitized.colors && Array.isArray(sanitized.colors)) {
     let totalStock = 0;
     sanitized.colors = sanitized.colors.map(c => {
-      const colorStock = c.stock !== undefined ? parseInt(c.stock) : 25;
+      const colorStock = c.stock !== undefined ? parseInt(c.stock) : (sanitized.stock !== undefined ? parseInt(sanitized.stock) : 25);
       totalStock += colorStock;
       return {
         ...c,
         stock: colorStock,
-        image: c.image || sanitized.image || '/products/regularnatural.jpeg',
-        hoverImage: c.hoverImage || sanitized.hoverImage || sanitized.image || '/products/regularnatural.jpeg'
+        image: c.image || fallbackImage,
+        hoverImage: c.hoverImage || fallbackHover
       };
     });
     sanitized.stock = totalStock;
   }
+
   if (!sanitized.size) {
     sanitized.size = 'regular';
   }

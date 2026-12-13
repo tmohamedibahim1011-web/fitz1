@@ -253,6 +253,7 @@ mongoose.connect(process.env.MONGODB_URI)
       await migrateOldOrders();
       await migrateExpectedDeliveryDates();
       await migrateProductImages();
+      await seedProducts();
     } catch (migErr) {
       console.error('❌ Migration error on startup:', migErr);
     }
@@ -261,22 +262,9 @@ mongoose.connect(process.env.MONGODB_URI)
 
 // SMTP Verification removed since we migrated to the highly reliable HTTP API
 
-// Seed default products
+// Seed default products safely (only insert missing products without wiping existing data)
 const seedProducts = async () => {
   try {
-    const count = await Product.countDocuments();
-    if (count > 0) {
-      console.log('ℹ️ Products already exist in database. Skipping seeding.');
-      return;
-    }
-    
-    // Drop indexes to avoid duplicate key errors
-    try {
-      await Product.collection.dropIndexes();
-    } catch (e) {
-      // Indexes might not exist, continue
-    }
-    
     const defaultProducts = [
       {
         name: 'Pro Series Regular Parallettes',
@@ -288,6 +276,7 @@ const seedProducts = async () => {
         stock: 50,
         image: '/products/regularnatural.jpeg',
         hoverImage: '/products/regularnatural.jpeg',
+        images: ['/products/regularnatural.jpeg'],
         colors: [
           { id: 'natural', name: 'Natural Finish', hex: '#D7CCC8', priceOffset: 0, image: '/products/regularnatural.jpeg', hoverImage: '/products/regularnatural.jpeg', stock: 25 },
           { id: 'black', name: 'Shadow Black', hex: '#1C1C1C', priceOffset: 100, image: '/products/regularblack.jpeg', hoverImage: '/products/regularblack.jpeg', stock: 25 }
@@ -305,22 +294,62 @@ const seedProducts = async () => {
         stock: 30,
         image: '/products/mininatural.jpeg',
         hoverImage: '/products/mininatural.jpeg',
+        images: ['/products/mininatural.jpeg'],
         colors: [
           { id: 'natural', name: 'Natural Finish', hex: '#D7CCC8', priceOffset: 0, image: '/products/mininatural.jpeg', hoverImage: '/products/mininatural.jpeg', stock: 5 },
           { id: 'black', name: 'Shadow Black', hex: '#1C1C1C', priceOffset: 100, image: '/products/miniblack.PNG', hoverImage: '/products/miniblack.PNG', stock: 25 }
         ],
         rating: 5,
         reviewCount: 89
+      },
+      {
+        name: 'SHENA PUSHUP BOARD',
+        description: 'Handcrafted solid hardwood Shena Pushup Board engineered for deep range-of-motion pushups, ergonomic wrist alignment, and rock-solid anti-slip floor grip.',
+        basePrice: 1399,
+        size: 'standard',
+        material: 'Premium Hardwood',
+        badge: 'New Arrival',
+        image: 'https://i.ibb.co/5WkYcp8C/Polished-Wooden-Cricket-Bat-Studio-Shot.png',
+        hoverImage: 'https://i.ibb.co/rR5CxTHp/Polished-Wooden-Balance-Board-on-Black.png',
+        images: [
+          'https://i.ibb.co/5WkYcp8C/Polished-Wooden-Cricket-Bat-Studio-Shot.png',
+          'https://i.ibb.co/rR5CxTHp/Polished-Wooden-Balance-Board-on-Black.png',
+          'https://i.ibb.co/HD3FBscJ/Engraved-Goldenwood-Rod-on-Stand.png'
+        ],
+        features: [
+          'Single-piece solid hardwood pushup board with engraved FITZ1 branding',
+          'Contoured ergonomic handles for comfortable, wrist-friendly pushups',
+          'Heavy-duty anti-slip rubber base pads for zero sliding on any surface',
+          'Tamil Nadu: Free shipping (Rs. 1,399) • Other states: Rs. 1,499 (incl. Rs. 100 shipping)'
+        ],
+        stock: 50,
+        colors: [
+          {
+            id: 'natural-wood',
+            name: 'Natural Wood',
+            hex: '#C68642',
+            priceOffset: 0,
+            image: 'https://i.ibb.co/5WkYcp8C/Polished-Wooden-Cricket-Bat-Studio-Shot.png',
+            hoverImage: 'https://i.ibb.co/rR5CxTHp/Polished-Wooden-Balance-Board-on-Black.png',
+            stock: 50
+          }
+        ],
+        rating: 5,
+        reviewCount: 0
       }
     ];
-    
-    await Product.insertMany(defaultProducts);
-    console.log('✅ Products seeded with colors');
+
+    for (const prod of defaultProducts) {
+      const exists = await Product.findOne({ name: prod.name });
+      if (!exists) {
+        await Product.create(prod);
+        console.log(`✅ Seeded missing product: ${prod.name}`);
+      }
+    }
   } catch (error) {
     console.error('❌ Error during product seeding:', error);
   }
 };
-seedProducts();
 
 // Import Routes
 const orderRoutes = require('./routes/orderRoutes');
