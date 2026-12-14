@@ -203,7 +203,7 @@ const Home = () => {
       id: "shena-natural",
       name: "Shena Board Natural Finish",
       series: "Shena Series",
-      image: "https://i.ibb.co/VYFm6DbV/Engraved-Goldenwood-Rod-on-Stand.png",
+      image: "https://i.ibb.co/jkhsvxQw/Whats-App-Image-2026-12-14-at-10-19-27.jpg",
       scale: 1.0,
       objectPosition: 'center'
     }

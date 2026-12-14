@@ -13,8 +13,8 @@ const LOCAL_ASSET_MAP = {
 };
 
 export const SHENA_BOARD_FALLBACK_IMAGES = [
-  'https://i.ibb.co/VYFm6DbV/Engraved-Goldenwood-Rod-on-Stand.png',
-  'https://i.ibb.co/Jj3NdWGH/Polished-Wooden-Balance-Board-on-Black.png',
+  'https://i.ibb.co/jkhsvxQw/Whats-App-Image-2026-12-14-at-10-19-27.jpg',
+  'https://i.ibb.co/ns05d75B/Whats-App-Image-2026-12-14-at-10-19-45.jpg',
   'https://i.ibb.co/bj7JMbLB/Whats-App-Image-2026-12-14-at-07-58-57-2.jpg',
 ];
 

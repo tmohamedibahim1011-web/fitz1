@@ -309,11 +309,11 @@ const seedProducts = async () => {
         size: 'standard',
         material: 'Premium Mahogany Wood',
         badge: 'New Arrival',
-        image: 'https://i.ibb.co/VYFm6DbV/Engraved-Goldenwood-Rod-on-Stand.png',
-        hoverImage: 'https://i.ibb.co/Jj3NdWGH/Polished-Wooden-Balance-Board-on-Black.png',
+        image: 'https://i.ibb.co/jkhsvxQw/Whats-App-Image-2026-12-14-at-10-19-27.jpg',
+        hoverImage: 'https://i.ibb.co/ns05d75B/Whats-App-Image-2026-12-14-at-10-19-45.jpg',
         images: [
-          'https://i.ibb.co/VYFm6DbV/Engraved-Goldenwood-Rod-on-Stand.png',
-          'https://i.ibb.co/Jj3NdWGH/Polished-Wooden-Balance-Board-on-Black.png',
+          'https://i.ibb.co/jkhsvxQw/Whats-App-Image-2026-12-14-at-10-19-27.jpg',
+          'https://i.ibb.co/ns05d75B/Whats-App-Image-2026-12-14-at-10-19-45.jpg',
           'https://i.ibb.co/bj7JMbLB/Whats-App-Image-2026-12-14-at-07-58-57-2.jpg'
         ],
         features: [
@@ -329,8 +329,8 @@ const seedProducts = async () => {
             name: 'Natural Wood Finish',
             hex: '#C68642',
             priceOffset: 0,
-            image: 'https://i.ibb.co/VYFm6DbV/Engraved-Goldenwood-Rod-on-Stand.png',
-            hoverImage: 'https://i.ibb.co/Jj3NdWGH/Polished-Wooden-Balance-Board-on-Black.png',
+            image: 'https://i.ibb.co/jkhsvxQw/Whats-App-Image-2026-12-14-at-10-19-27.jpg',
+            hoverImage: 'https://i.ibb.co/ns05d75B/Whats-App-Image-2026-12-14-at-10-19-45.jpg',
             stock: 50
           }
         ],
