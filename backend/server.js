@@ -307,7 +307,7 @@ const seedProducts = async () => {
         description: 'Crafted from solid hardwood, the FITZ1 Shena Pushup Board delivers exceptional stability and durability. Designed for shoulder-focused training, ergonomic wrist alignment, and a secure anti-slip grip, it brings strength and precision to every workout.',
         basePrice: 1399,
         size: 'standard',
-        material: 'Premium Hardwood',
+        material: 'Premium Mahogany Wood',
         badge: 'New Arrival',
         image: 'https://i.ibb.co/Jj3NdWGH/Polished-Wooden-Balance-Board-on-Black.png',
         hoverImage: 'https://i.ibb.co/VYFm6DbV/Engraved-Goldenwood-Rod-on-Stand.png',
@@ -347,6 +347,7 @@ const seedProducts = async () => {
       } else if (prod.name === 'SHENA PUSHUP BOARD') {
         await Product.findByIdAndUpdate(exists._id, {
           description: prod.description,
+          material: prod.material,
           image: prod.image,
           hoverImage: prod.hoverImage,
           images: prod.images,
