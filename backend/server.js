@@ -304,17 +304,17 @@ const seedProducts = async () => {
       },
       {
         name: 'SHENA PUSHUP BOARD',
-        description: 'Handcrafted solid hardwood Shena Pushup Board engineered for deep range-of-motion pushups, ergonomic wrist alignment, and rock-solid anti-slip floor grip.',
+        description: 'Crafted from solid hardwood, the FITZ1 Shena Pushup Board delivers exceptional stability and durability. Designed for shoulder-focused training, ergonomic wrist alignment, and a secure anti-slip grip, it brings strength and precision to every workout.',
         basePrice: 1399,
         size: 'standard',
         material: 'Premium Hardwood',
         badge: 'New Arrival',
-        image: 'https://i.ibb.co/5WkYcp8C/Polished-Wooden-Cricket-Bat-Studio-Shot.png',
-        hoverImage: 'https://i.ibb.co/rR5CxTHp/Polished-Wooden-Balance-Board-on-Black.png',
+        image: 'https://i.ibb.co/Jj3NdWGH/Polished-Wooden-Balance-Board-on-Black.png',
+        hoverImage: 'https://i.ibb.co/VYFm6DbV/Engraved-Goldenwood-Rod-on-Stand.png',
         images: [
-          'https://i.ibb.co/5WkYcp8C/Polished-Wooden-Cricket-Bat-Studio-Shot.png',
-          'https://i.ibb.co/rR5CxTHp/Polished-Wooden-Balance-Board-on-Black.png',
-          'https://i.ibb.co/HD3FBscJ/Engraved-Goldenwood-Rod-on-Stand.png'
+          'https://i.ibb.co/Jj3NdWGH/Polished-Wooden-Balance-Board-on-Black.png',
+          'https://i.ibb.co/VYFm6DbV/Engraved-Goldenwood-Rod-on-Stand.png',
+          'https://i.ibb.co/bj7JMbLB/Whats-App-Image-2026-12-14-at-07-58-57-2.jpg'
         ],
         features: [
           'Single-piece solid hardwood pushup board with engraved FITZ1 branding',
@@ -326,11 +326,11 @@ const seedProducts = async () => {
         colors: [
           {
             id: 'natural-wood',
-            name: 'Natural Wood',
+            name: 'Natural Wood Finish',
             hex: '#C68642',
             priceOffset: 0,
-            image: 'https://i.ibb.co/5WkYcp8C/Polished-Wooden-Cricket-Bat-Studio-Shot.png',
-            hoverImage: 'https://i.ibb.co/rR5CxTHp/Polished-Wooden-Balance-Board-on-Black.png',
+            image: 'https://i.ibb.co/Jj3NdWGH/Polished-Wooden-Balance-Board-on-Black.png',
+            hoverImage: 'https://i.ibb.co/VYFm6DbV/Engraved-Goldenwood-Rod-on-Stand.png',
             stock: 50
           }
         ],
@@ -344,6 +344,19 @@ const seedProducts = async () => {
       if (!exists) {
         await Product.create(prod);
         console.log(`✅ Seeded missing product: ${prod.name}`);
+      } else if (prod.name === 'SHENA PUSHUP BOARD') {
+        await Product.findByIdAndUpdate(exists._id, {
+          description: prod.description,
+          image: prod.image,
+          hoverImage: prod.hoverImage,
+          images: prod.images,
+          colors: prod.colors.map((c, idx) => ({
+            ...c,
+            stock: exists.colors?.[idx]?.stock ?? exists.stock ?? c.stock
+          })),
+          updatedAt: Date.now()
+        });
+        console.log(`✅ Updated existing product: ${prod.name}`);
       }
     }
   } catch (error) {

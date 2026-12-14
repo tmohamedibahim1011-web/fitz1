@@ -13,9 +13,9 @@ const LOCAL_ASSET_MAP = {
 };
 
 export const SHENA_BOARD_FALLBACK_IMAGES = [
-  'https://i.ibb.co/5WkYcp8C/Polished-Wooden-Cricket-Bat-Studio-Shot.png',
-  'https://i.ibb.co/rR5CxTHp/Polished-Wooden-Balance-Board-on-Black.png',
-  'https://i.ibb.co/HD3FBscJ/Engraved-Goldenwood-Rod-on-Stand.png',
+  'https://i.ibb.co/Jj3NdWGH/Polished-Wooden-Balance-Board-on-Black.png',
+  'https://i.ibb.co/VYFm6DbV/Engraved-Goldenwood-Rod-on-Stand.png',
+  'https://i.ibb.co/bj7JMbLB/Whats-App-Image-2026-12-14-at-07-58-57-2.jpg',
 ];
 
 export const DEFAULT_COLORS = [

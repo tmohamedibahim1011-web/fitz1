@@ -263,7 +263,7 @@ const ProductDetail = () => {
                     );
                   })}
                   {isSingleColor && (
-                    <span className="text-xs text-secondary-text">Single signature wood finish</span>
+                    <span className="text-xs text-secondary-text">Signature Natural Wood Finish</span>
                   )}
                 </div>
               </div>

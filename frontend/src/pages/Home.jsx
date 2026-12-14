@@ -198,6 +198,14 @@ const Home = () => {
       image: miniblack,
       scale: 1.1,
       objectPosition: 'center 48%'
+    },
+    {
+      id: "shena-natural",
+      name: "Shena Board Natural Finish",
+      series: "Shena Series",
+      image: "https://i.ibb.co/Jj3NdWGH/Polished-Wooden-Balance-Board-on-Black.png",
+      scale: 1.0,
+      objectPosition: 'center'
     }
   ];
 
@@ -399,9 +407,10 @@ const Home = () => {
             <div className="w-12 h-[2px] bg-luxury-gold mx-auto mt-6"></div>
           </motion.div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 max-w-6xl mx-auto">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-6 max-w-7xl mx-auto">
             {finishes.map((finish, index) => {
               const isMini = finish.id.includes('mini');
+              const isShena = finish.id.includes('shena');
               return (
                 <motion.div
                   key={finish.id}
@@ -426,8 +435,8 @@ const Home = () => {
 
                     {/* Floating Series Badge */}
                     <div className="absolute top-4 left-4 bg-white/95 backdrop-blur-md text-primary-text border border-black/5 text-[8px] sm:text-[9px] uppercase font-bold tracking-widest py-1.5 px-3 rounded-full shadow-sm flex items-center gap-1.5">
-                      <span className={`w-1.5 h-1.5 rounded-full ${isMini ? 'bg-orange-500 animate-pulse' : 'bg-luxury-gold animate-pulse'}`}></span>
-                      <span>{isMini ? 'Mini Series' : 'Pro Series'}</span>
+                      <span className={`w-1.5 h-1.5 rounded-full ${isMini ? 'bg-orange-500 animate-pulse' : isShena ? 'bg-amber-600 animate-pulse' : 'bg-luxury-gold animate-pulse'}`}></span>
+                      <span>{finish.series || (isMini ? 'Mini Series' : 'Pro Series')}</span>
                     </div>
 
                     {/* Floating index badge */}
