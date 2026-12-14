@@ -65,12 +65,16 @@ const Checkout = () => {
   const isStateSelected = Boolean(formData.state && formData.state.trim());
   const isTamilNadu = isStateSelected && (formData.state.toLowerCase().trim() === 'tamil nadu' || formData.state.toLowerCase().trim() === 'tn');
   
-  const getItemShippingRate = (item) => {
+  const isShenaBoard = (item) => {
     const name = (item.name || '').toLowerCase();
-    if (name.includes('shena') || name.includes('pushup board')) {
+    return name.includes('shena') || name.includes('pushup board');
+  };
+
+  const getItemShippingRate = (item) => {
+    if (isShenaBoard(item)) {
       return isTamilNadu ? 0 : 100;
     }
-    const isMini = name.includes('mini') || item.size === 'mini';
+    const isMini = (item.name || '').toLowerCase().includes('mini') || item.size === 'mini';
     if (isTamilNadu) {
       return isMini ? 50 : 80;
     }
@@ -93,26 +97,33 @@ const Checkout = () => {
   const getShippingBreakdown = () => {
     if (!isStateSelected) return '';
     return cartItems.map(item => {
-      const isMini = (item.name || '').toLowerCase().includes('mini') || item.size === 'mini';
-      const label = isMini ? 'Mini' : 'Regular';
       const rate = getItemShippingRate(item);
       const qty = item.quantity || 1;
-      return qty > 1 ? `${qty}x ${label} (Rs. ${rate * qty})` : `1x ${label} (Rs. ${rate})`;
+      if (isShenaBoard(item)) {
+        return isTamilNadu ? 'Free Shipping' : `Other state additional of Rs. ${rate * qty}`;
+      }
+      const isMini = (item.name || '').toLowerCase().includes('mini') || item.size === 'mini';
+      const label = isMini ? 'Mini' : 'Standard';
+      return qty > 1 ? `${qty}x ${label} (Rs. ${rate * qty})` : `${label} (Rs. ${rate})`;
     }).join(' + ');
   };
 
   const getShippingMethod = () => {
     if (!isStateSelected) return 'Standard Shipping';
+    if (shipping === 0) return 'Free Shipping';
+    if (!isTamilNadu && cartItems.length > 0 && cartItems.every(isShenaBoard)) {
+      return `Other state additional of Rs. ${shipping}`;
+    }
     const hasMini = cartItems.some(item => (item.name || '').toLowerCase().includes('mini') || item.size === 'mini');
-    const hasRegular = cartItems.some(item => !((item.name || '').toLowerCase().includes('mini') || item.size === 'mini'));
+    const hasOther = cartItems.some(item => !((item.name || '').toLowerCase().includes('mini') || item.size === 'mini'));
 
-    if (hasMini && hasRegular) {
-      return `Combined Shipping (${isTamilNadu ? 'TN' : 'Standard'} - Rs.${shipping})`;
+    if (hasMini && hasOther) {
+      return `Combined Shipping (${isTamilNadu ? 'TN' : 'Other State'} - Rs.${shipping})`;
     }
     if (hasMini) {
-      return `Mini Shipping (${isTamilNadu ? 'TN' : 'Standard'} - Rs.${shipping})`;
+      return `Mini Shipping (${isTamilNadu ? 'TN' : 'Other State'} - Rs.${shipping})`;
     }
-    return `Standard Shipping (${isTamilNadu ? 'TN' : 'Standard'} - Rs.${shipping})`;
+    return `Shipping (${isTamilNadu ? 'TN' : 'Other State'} - Rs.${shipping})`;
   };
 
   const hasColouredParallettes = cartItems.some(item => {
@@ -288,8 +299,12 @@ const Checkout = () => {
                       <p className="font-bold text-sm text-primary-text">{item.name}</p>
                       <p className="text-xs text-secondary-text">{item.variant?.name || 'Standard'} x {item.quantity}</p>
                       {isStateSelected && (
-                        <p className="text-[11px] text-luxury-gold font-medium mt-0.5">
-                          Shipping: Rs. {itemShippingTotal} ({item.quantity > 1 ? `Rs. ${rate} × ${item.quantity}` : `Rs. ${rate}`})
+                        <p className={`text-[11px] font-medium mt-0.5 ${itemShippingTotal === 0 ? 'text-green-600' : 'text-luxury-gold'}`}>
+                          {itemShippingTotal === 0
+                            ? 'Shipping: Free'
+                            : !isTamilNadu && isShenaBoard(item)
+                              ? `Other state additional of Rs. ${itemShippingTotal}`
+                              : `Shipping: Rs. ${itemShippingTotal} (${item.quantity > 1 ? `Rs. ${rate} × ${item.quantity}` : `Rs. ${rate}`})`}
                         </p>
                       )}
                     </div>
@@ -307,8 +322,8 @@ const Checkout = () => {
             <div className="flex justify-between text-sm items-center">
               <span className="text-secondary-text">Shipping</span>
               {isStateSelected ? (
-                <span className="font-semibold text-primary-text">
-                  Rs. {shipping}
+                <span className={`font-semibold ${shipping === 0 ? 'text-green-600' : 'text-primary-text'}`}>
+                  {shipping === 0 ? 'Free' : `Rs. ${shipping}`}
                 </span>
               ) : (
                 <span className="text-xs text-secondary-text italic">
@@ -494,7 +509,11 @@ const Checkout = () => {
                             <span className="font-medium">Rs. {(itemPrice * item.quantity).toLocaleString()}</span>
                           </div>
                           <p className="text-[11px] text-secondary-text">
-                            Shipping: Rs. {itemShippingTotal} ({item.quantity > 1 ? `Rs. ${rate} × ${item.quantity}` : `Rs. ${rate}`})
+                            {itemShippingTotal === 0
+                              ? 'Shipping: Free'
+                              : !isTamilNadu && isShenaBoard(item)
+                                ? `Other state additional of Rs. ${itemShippingTotal}`
+                                : `Shipping: Rs. ${itemShippingTotal} (${item.quantity > 1 ? `Rs. ${rate} × ${item.quantity}` : `Rs. ${rate}`})`}
                           </p>
                         </div>
                       );
@@ -510,8 +529,8 @@ const Checkout = () => {
                   </div>
                   <div className="flex justify-between text-sm mb-1">
                     <span className="text-secondary-text">Shipping</span>
-                    <span className="font-semibold text-primary-text">
-                      {shipping !== null ? `Rs. ${shipping}` : 'Calculated with address'}
+                    <span className={`font-semibold ${shipping === 0 ? 'text-green-600' : 'text-primary-text'}`}>
+                      {shipping === null ? 'Calculated with address' : (shipping === 0 ? 'Free' : `Rs. ${shipping}`)}
                     </span>
                   </div>
                   {(cartItems.length > 1 || cartItems.some(i => (i.quantity || 1) > 1)) && (
