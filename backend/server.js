@@ -325,8 +325,8 @@ const seedProducts = async () => {
         stock: 50,
         colors: [
           {
-            id: 'natural-wood',
-            name: 'Natural Wood Finish',
+            id: 'natural',
+            name: 'Natural Finish',
             hex: '#C68642',
             priceOffset: 0,
             image: 'https://i.ibb.co/jkhsvxQw/Whats-App-Image-2026-12-14-at-10-19-27.jpg',

@@ -111,7 +111,7 @@ const AdminDashboard = () => {
     badge: '',
     stock: '50',
     colors: [
-      { id: 'natural-wood', name: 'Natural Wood', hex: '#C68642', priceOffset: 0, image: '', hoverImage: '' }
+      { id: 'natural', name: 'Natural Finish', hex: '#D7CCC8', priceOffset: 0, image: '', hoverImage: '' }
     ]
   });
 
@@ -189,7 +189,7 @@ const AdminDashboard = () => {
               image: c.image || '',
               hoverImage: c.hoverImage || ''
             }))
-          : [{ id: 'natural-wood', name: 'Natural Wood', hex: '#C68642', priceOffset: 0, image: '', hoverImage: '' }]
+          : [{ id: 'natural', name: 'Natural Finish', hex: '#D7CCC8', priceOffset: 0, image: '', hoverImage: '' }]
       });
     } else {
       setEditingProduct(null);
@@ -205,7 +205,7 @@ const AdminDashboard = () => {
         badge: '',
         stock: '50',
         colors: [
-          { id: 'natural-wood', name: 'Natural Wood', hex: '#C68642', priceOffset: 0, image: '', hoverImage: '' }
+          { id: 'natural', name: 'Natural Finish', hex: '#D7CCC8', priceOffset: 0, image: '', hoverImage: '' }
         ]
       });
     }
@@ -413,12 +413,13 @@ const AdminDashboard = () => {
 
   const openCreateOrderModal = () => {
     const defaultProduct = products[0] || null;
+    const firstColor = defaultProduct?.colors?.[0];
     const initialItems = [
       {
         productId: defaultProduct?._id || '',
         name: defaultProduct?.name || 'Pro Series Regular Parallettes',
-        color: defaultProduct?.colors?.[0]?.name || 'Natural Finish',
-        price: defaultProduct ? String(defaultProduct.basePrice || 2499) : '2499',
+        color: firstColor?.name || 'Natural Finish',
+        price: defaultProduct ? String((defaultProduct.basePrice || 2499) + (firstColor?.priceOffset || 0)) : '2499',
         quantity: 1
       }
     ];
@@ -475,11 +476,12 @@ const AdminDashboard = () => {
     } else {
       const prod = products.find(p => p._id === prodId);
       if (prod) {
+        const firstColor = prod.colors?.[0];
         updatedItems[index] = {
           productId: prod._id,
           name: prod.name,
-          color: prod.colors?.[0]?.name || 'Natural Finish',
-          price: String(prod.basePrice || 2499),
+          color: firstColor?.name || 'Natural Finish',
+          price: String((prod.basePrice || 2499) + (firstColor?.priceOffset || 0)),
           quantity: updatedItems[index].quantity || 1
         };
       }
@@ -500,6 +502,13 @@ const AdminDashboard = () => {
   const handleCreateOrderItemChange = (index, field, value) => {
     const updatedItems = [...createOrderForm.items];
     updatedItems[index][field] = value;
+    if (field === 'color' && updatedItems[index].productId) {
+      const prod = products.find(p => p._id === updatedItems[index].productId);
+      const colorObj = prod?.colors?.find(c => c.name === value);
+      if (prod && colorObj) {
+        updatedItems[index].price = String((prod.basePrice || 0) + (colorObj.priceOffset || 0));
+      }
+    }
     const subtotal = updatedItems.reduce((sum, item) => sum + (Number(item.price || 0) * Number(item.quantity || 1)), 0);
     const total = subtotal + Number(createOrderForm.shippingCost || 0);
 
@@ -515,11 +524,12 @@ const AdminDashboard = () => {
 
   const addCreateOrderItem = () => {
     const defaultProduct = products[0] || null;
+    const firstColor = defaultProduct?.colors?.[0];
     const newItem = {
       productId: defaultProduct?._id || '',
       name: defaultProduct?.name || 'Pro Series Regular Parallettes',
-      color: defaultProduct?.colors?.[0]?.name || 'Natural Finish',
-      price: defaultProduct ? String(defaultProduct.basePrice || 2499) : '2499',
+      color: firstColor?.name || 'Natural Finish',
+      price: defaultProduct ? String((defaultProduct.basePrice || 2499) + (firstColor?.priceOffset || 0)) : '2499',
       quantity: 1
     };
     const updatedItems = [...createOrderForm.items, newItem];
@@ -897,8 +907,9 @@ const AdminDashboard = () => {
 
     // --- Product Details Section ---
     const firstItem = order.items?.[0] || { name: 'Parallettes', color: 'Natural', quantity: 1 };
-    const prodName = 'Parallettes'; // Template has "Parallettes"
-    const prodSize = firstItem.name.toLowerCase().includes('mini') ? 'Mini' : 'Regular';
+    const isShena = (firstItem.name || '').toLowerCase().includes('shena') || (firstItem.name || '').toLowerCase().includes('pushup board');
+    const prodName = isShena ? 'Shena Board' : 'Parallettes';
+    const prodSize = isShena ? '-' : (firstItem.name.toLowerCase().includes('mini') ? 'Mini' : 'Regular');
     const prodQty = firstItem.quantity || 1;
     const prodColor = firstItem.color || 'Natural';
     const priceStr = `Rs. ${order.totalAmount}/-`;
@@ -2188,7 +2199,10 @@ const AdminDashboard = () => {
                     </button>
                   </div>
 
-                  {createOrderForm.items.map((item, idx) => (
+                  {createOrderForm.items.map((item, idx) => {
+                    const selectedProduct = products.find(p => p._id === item.productId);
+                    const availableColors = selectedProduct?.colors || [];
+                    return (
                     <div key={idx} className="p-4 border border-black/10 bg-secondary-white/20 relative space-y-3">
                       {createOrderForm.items.length > 1 && (
                         <button
@@ -2216,13 +2230,30 @@ const AdminDashboard = () => {
 
                         <div>
                           <label className="block text-[10px] font-bold uppercase tracking-widest text-secondary-text mb-1">Variant / Color</label>
-                          <input
-                            type="text"
-                            value={item.color}
-                            onChange={(e) => handleCreateOrderItemChange(idx, 'color', e.target.value)}
-                            placeholder="e.g. Natural Finish"
-                            className="w-full border border-black/10 px-3 py-2 text-xs font-bold text-primary-text outline-none bg-white"
-                          />
+                          {availableColors.length > 0 ? (
+                            <select
+                              value={item.color}
+                              onChange={(e) => handleCreateOrderItemChange(idx, 'color', e.target.value)}
+                              className="w-full border border-black/10 px-3 py-2 text-xs font-bold text-primary-text outline-none bg-white cursor-pointer"
+                            >
+                              {availableColors.map((c, cIdx) => (
+                                <option key={c.id || c.name || cIdx} value={c.name}>
+                                  {c.name}{c.priceOffset ? ` (+₹${c.priceOffset})` : ''}
+                                </option>
+                              ))}
+                              {item.color && !availableColors.some(c => c.name === item.color) && (
+                                <option value={item.color}>{item.color}</option>
+                              )}
+                            </select>
+                          ) : (
+                            <input
+                              type="text"
+                              value={item.color}
+                              onChange={(e) => handleCreateOrderItemChange(idx, 'color', e.target.value)}
+                              placeholder="e.g. Natural Finish"
+                              className="w-full border border-black/10 px-3 py-2 text-xs font-bold text-primary-text outline-none bg-white"
+                            />
+                          )}
                         </div>
 
                         <div>
@@ -2260,7 +2291,8 @@ const AdminDashboard = () => {
                         </div>
                       </div>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
 
                 {/* Dates & Logistics */}
