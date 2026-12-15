@@ -1839,21 +1839,32 @@ const AdminDashboard = () => {
                   </div>
 
                   <div className="max-h-[30vh] overflow-y-auto pr-1">
-                    {orderEditForm.items.map((item, index) => (
+                    {orderEditForm.items.map((item, index) => {
+                      const matchedProd = products.find(p => p._id === item.productId || p.name === item.name);
+                      const editColors = matchedProd?.colors?.length > 0
+                        ? matchedProd.colors
+                        : [
+                            { id: 'standard', name: 'Standard', priceOffset: 0 },
+                            { id: 'natural', name: 'Natural Finish', priceOffset: 0 },
+                            { id: 'black', name: 'Shadow Black', priceOffset: 100 }
+                          ];
+                      return (
                       <div key={index} className="flex flex-col md:flex-row gap-3 items-end bg-secondary-white p-3 border border-black/5 rounded-sm mb-3">
                         <div className="flex-grow">
                           <span className="text-[10px] font-bold uppercase tracking-widest text-secondary-text block mb-1">Product</span>
                           <select 
-                            value={products.some(p => p._id === item.productId || p.name === item.name) ? (products.find(p => p._id === item.productId || p.name === item.name)?._id) : ''}
+                            value={matchedProd ? matchedProd._id : ''}
                             onChange={(e) => {
                               const selectedProd = products.find(p => p._id === e.target.value);
                               if (selectedProd) {
+                                const firstColor = selectedProd.colors?.[0];
                                 const updatedItems = [...orderEditForm.items];
                                 updatedItems[index] = { 
                                   ...item, 
                                   productId: selectedProd._id,
                                   name: selectedProd.name,
-                                  price: selectedProd.basePrice 
+                                  color: firstColor?.name || item.color || 'Natural Finish',
+                                  price: (selectedProd.basePrice || 0) + (firstColor?.priceOffset || 0)
                                 };
                                 setOrderEditForm({ ...orderEditForm, items: updatedItems });
                               }
@@ -1866,20 +1877,28 @@ const AdminDashboard = () => {
                             ))}
                           </select>
                         </div>
-                        <div className="w-36">
+                        <div className="w-40">
                           <span className="text-[10px] font-bold uppercase tracking-widest text-secondary-text block mb-1">Color</span>
                           <select 
                             value={item.color} 
                             onChange={(e) => {
+                              const selectedColorObj = matchedProd?.colors?.find(c => c.name === e.target.value);
                               const updatedItems = [...orderEditForm.items];
-                              updatedItems[index] = { ...item, color: e.target.value };
+                              updatedItems[index] = {
+                                ...item,
+                                color: e.target.value,
+                                ...(matchedProd && selectedColorObj ? { price: (matchedProd.basePrice || 0) + (selectedColorObj.priceOffset || 0) } : {})
+                              };
                               setOrderEditForm({ ...orderEditForm, items: updatedItems });
                             }}
                             className="w-full border border-black/10 px-3 py-2 text-xs font-bold uppercase tracking-widest text-primary-text bg-white outline-none cursor-pointer"
                           >
-                            <option value="Standard">Standard</option>
-                            <option value="Natural Finish">Natural Finish</option>
-                            <option value="Shadow Black">Shadow Black</option>
+                            {editColors.map((c, cIdx) => (
+                              <option key={c.id || c.name || cIdx} value={c.name}>{c.name}</option>
+                            ))}
+                            {item.color && !editColors.some(c => c.name === item.color) && (
+                              <option value={item.color}>{item.color}</option>
+                            )}
                           </select>
                         </div>
                         <div className="w-20">
@@ -1923,7 +1942,8 @@ const AdminDashboard = () => {
                           <Trash2 size={16} />
                         </button>
                       </div>
-                    ))}
+                      );
+                    })}
                     {orderEditForm.items.length === 0 && (
                       <p className="text-xs text-secondary-text text-center italic py-4">No items inside this order. Click "Add Item" to add products.</p>
                     )}
@@ -2200,7 +2220,7 @@ const AdminDashboard = () => {
                   </div>
 
                   {createOrderForm.items.map((item, idx) => {
-                    const selectedProduct = products.find(p => p._id === item.productId);
+                    const selectedProduct = item.productId === '' ? null : products.find(p => p._id === item.productId || p.name === item.name);
                     const availableColors = selectedProduct?.colors || [];
                     return (
                     <div key={idx} className="p-4 border border-black/10 bg-secondary-white/20 relative space-y-3">
