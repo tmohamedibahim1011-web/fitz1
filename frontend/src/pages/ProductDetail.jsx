@@ -9,8 +9,9 @@ import {
   DEFAULT_COLORS,
   isMiniProduct,
   isParalletteProduct,
+  isShenaProduct,
   resolveProductImage,
-  getDimensionImage,
+  getDimensionImages,
   getProductGalleryImages,
 } from '../utils/productUtils';
 
@@ -108,9 +109,10 @@ const ProductDetail = () => {
     );
   }
 
-  const dimensionImg = getDimensionImage(product);
+  const isShena = isShenaProduct(product);
+  const dimensionImages = getDimensionImages(product);
   const images = getProductGalleryImages(product, selectedColor);
-  const isDimensionImgActive = Boolean(dimensionImg && images[activeImage] === dimensionImg);
+  const isDimensionImgActive = Boolean(dimensionImages.includes(images[activeImage]));
   const currentPrice = (product.basePrice || 0) + (selectedColor?.priceOffset || 0);
 
   const objectPosition = isDimensionImgActive || !isParallette
@@ -169,7 +171,7 @@ const ProductDetail = () => {
                     style={{ objectPosition }}
                     src={images[activeImage] || currentImage}
                     alt={product.name}
-                    className={`w-full h-full transition-transform duration-700 ease-out origin-center ${isDimensionImgActive ? 'object-contain bg-white p-6 md:p-8' : 'object-cover group-hover:scale-125'}`}
+                    className={`w-full h-full transition-transform duration-700 ease-out origin-center ${isDimensionImgActive ? `object-contain ${isShena ? 'bg-black p-4 md:p-6' : 'bg-white p-6 md:p-8'}` : 'object-cover group-hover:scale-125'}`}
                   />
                 </AnimatePresence>
               </div>
@@ -316,7 +318,7 @@ const ProductDetail = () => {
               <div className="space-y-1">
                 {[
                   { 
-                    title: isParallette ? 'Dimensions & Specs' : 'Specifications & Highlights', 
+                    title: (isParallette || dimensionImages.length > 0) ? 'Dimensions & Specs' : 'Specifications & Highlights', 
                     content: (
                       <div className="space-y-4">
                         {product.features && product.features.length > 0 ? (
@@ -326,17 +328,25 @@ const ProductDetail = () => {
                         ) : (
                           <p className="mb-4 text-xs font-light text-secondary-text">{product.description}</p>
                         )}
-                        {isParallette && dimensionImg && (
-                          <div className="mt-4 border border-black/5 rounded-2xl overflow-hidden bg-secondary-white max-w-sm mx-auto shadow-sm">
-                            <div className="bg-white px-4 py-2 border-b border-black/5 flex justify-between items-center">
-                              <span className="text-[9px] uppercase tracking-widest text-secondary-text font-bold">Dimension Guide</span>
-                              <span className="text-[9px] uppercase tracking-widest text-luxury-gold font-bold">{isMini ? 'Mini Parallettes' : 'Pro Series'}</span>
-                            </div>
-                            <img 
-                              src={dimensionImg} 
-                              alt={`${product.name} Dimensions`} 
-                              className="w-full h-auto object-contain bg-white hover:scale-105 transition-transform duration-500"
-                            />
+                        {dimensionImages.length > 0 && (
+                          <div className="mt-4 space-y-3 max-w-sm mx-auto">
+                            {dimensionImages.map((dimSrc, dimIdx) => (
+                              <div key={dimIdx} className="border border-black/5 rounded-2xl overflow-hidden bg-secondary-white shadow-sm">
+                                <div className="bg-white px-4 py-2 border-b border-black/5 flex justify-between items-center">
+                                  <span className="text-[9px] uppercase tracking-widest text-secondary-text font-bold">
+                                    {dimensionImages.length > 1 ? `Dimension Guide ${dimIdx + 1}` : 'Dimension Guide'}
+                                  </span>
+                                  <span className="text-[9px] uppercase tracking-widest text-luxury-gold font-bold">
+                                    {isShena ? 'Shena Board' : (isMini ? 'Mini Parallettes' : 'Pro Series')}
+                                  </span>
+                                </div>
+                                <img 
+                                  src={dimSrc} 
+                                  alt={`${product.name} Dimensions ${dimIdx + 1}`} 
+                                  className={`w-full h-auto object-contain hover:scale-105 transition-transform duration-500 ${isShena ? 'bg-black' : 'bg-white'}`}
+                                />
+                              </div>
+                            ))}
                           </div>
                         )}
                       </div>

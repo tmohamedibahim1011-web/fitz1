@@ -4,6 +4,9 @@ import mininatural from '../assets/products/mininatural.webp';
 import miniblack from '../assets/products/miniblack.webp';
 import regularDim from '../assets/dimension/regualr.jpeg';
 import miniDim from '../assets/dimension/min.jpeg';
+import shena4 from '../assets/products/shena-4.jpg';
+import shenaDim1 from '../assets/dimension/shena-dim-1.jpg';
+import shenaDim2 from '../assets/dimension/shena-dim-2.jpg';
 
 const LOCAL_ASSET_MAP = {
   '/products/regularnatural.jpeg': regularnatural,
@@ -16,6 +19,7 @@ export const SHENA_BOARD_FALLBACK_IMAGES = [
   'https://i.ibb.co/jkhsvxQw/Whats-App-Image-2026-12-14-at-10-19-27.jpg',
   'https://i.ibb.co/ns05d75B/Whats-App-Image-2026-12-14-at-10-19-45.jpg',
   'https://i.ibb.co/bj7JMbLB/Whats-App-Image-2026-12-14-at-07-58-57-2.jpg',
+  shena4,
 ];
 
 export const DEFAULT_COLORS = [
@@ -26,6 +30,11 @@ export const DEFAULT_COLORS = [
 export const isParalletteProduct = (product) => {
   const name = product?.name?.toLowerCase() || '';
   return name.includes('parallette');
+};
+
+export const isShenaProduct = (product) => {
+  const name = product?.name?.toLowerCase() || '';
+  return name.includes('shena') || name.includes('pushup board');
 };
 
 export const isMiniProduct = (product) => {
@@ -74,24 +83,37 @@ export const resolveHoverImage = (product, selectedColor = null) => {
   return mapped;
 };
 
+export const getDimensionImages = (product) => {
+  if (isParalletteProduct(product)) {
+    return [isMiniProduct(product) ? miniDim : regularDim];
+  }
+  if (isShenaProduct(product)) {
+    return [shenaDim1, shenaDim2];
+  }
+  return [];
+};
+
 export const getDimensionImage = (product) => {
-  if (!isParalletteProduct(product)) return null;
-  return isMiniProduct(product) ? miniDim : regularDim;
+  return getDimensionImages(product)[0] || null;
 };
 
 export const getProductGalleryImages = (product, selectedColor = null) => {
   const mainImg = resolveProductImage(product, selectedColor);
-  const dimImg = getDimensionImage(product);
+  const dimImages = getDimensionImages(product);
 
   if (isParalletteProduct(product)) {
-    return [mainImg, dimImg].filter(Boolean);
+    return [mainImg, ...dimImages].filter(Boolean);
   }
 
   const extraImages = Array.isArray(product?.images) && product.images.length > 0
     ? product.images.map(mapAssetUrl)
-    : (product?.name?.toLowerCase().includes('shena')
+    : (isShenaProduct(product)
         ? SHENA_BOARD_FALLBACK_IMAGES
         : [product?.hoverImage, selectedColor?.hoverImage].map(mapAssetUrl).filter(Boolean));
+
+  if (isShenaProduct(product)) {
+    return [...new Set([mainImg, ...extraImages, shena4, ...dimImages].filter(Boolean))];
+  }
 
   return [...new Set([mainImg, ...extraImages].filter(Boolean))];
 };
