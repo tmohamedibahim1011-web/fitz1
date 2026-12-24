@@ -1011,19 +1011,64 @@ const AdminDashboard = () => {
 
 
 
+  // Build dynamic product + color combinations from fetched products
+  const variantFilterOptions = products.length > 0
+    ? products.flatMap((p) => {
+        const cols = Array.isArray(p.colors) && p.colors.length > 0 ? p.colors : [{ id: '', name: '' }];
+        return cols.map((c) => ({
+          value: `${p._id}::${c.name || c.id || ''}`,
+          label: c.name ? `${p.name} - ${c.name}` : p.name,
+          productId: p._id,
+          productName: p.name || '',
+          colorName: c.name || '',
+          colorId: c.id || '',
+        }));
+      })
+    : [
+        { value: 'mini-black', label: 'Mini Black', productName: 'Mini', colorName: 'Shadow Black', colorId: 'black' },
+        { value: 'mini-natural', label: 'Mini Natural', productName: 'Mini', colorName: 'Natural Finish', colorId: 'natural' },
+        { value: 'regular-black', label: 'Regular Black', productName: 'Regular', colorName: 'Shadow Black', colorId: 'black' },
+        { value: 'regular-natural', label: 'Regular Natural', productName: 'Regular', colorName: 'Natural Finish', colorId: 'natural' },
+      ];
+
+  const matchesProductItem = (item, productId, productName) => {
+    if (productId && item.productId && item.productId === productId) return true;
+    const itemName = (item.name || '').trim().toLowerCase();
+    const targetName = (productName || '').trim().toLowerCase();
+    if (!itemName || !targetName) return false;
+    return itemName.includes(targetName) || targetName.includes(itemName);
+  };
+
   // Filter Logic
   const filteredOrders = orders.filter(o => {
+    const selectedProdObj = filterProduct === 'All'
+      ? null
+      : products.find(p => (p.name || '').toLowerCase() === filterProduct.toLowerCase());
+
     const productMatch = filterProduct === 'All' || o.items.some(i =>
-      (i.name || '').toLowerCase().includes(filterProduct.toLowerCase())
+      matchesProductItem(i, selectedProdObj?._id, filterProduct)
     );
 
     // Variant / Color match
     let variantMatch = true;
     if (filterVariant !== 'All') {
+      const selectedOpt = variantFilterOptions.find(opt => opt.value === filterVariant);
       variantMatch = o.items.some(item => {
-        const name = item.name.toLowerCase();
-        const color = item.color.toLowerCase();
-        
+        const name = (item.name || '').toLowerCase();
+        const color = (item.color || '').toLowerCase();
+
+        if (selectedOpt) {
+          const prodOk = matchesProductItem(item, selectedOpt.productId, selectedOpt.productName);
+          if (!prodOk) return false;
+          if (!selectedOpt.colorName) return true;
+          const targetColor = selectedOpt.colorName.toLowerCase();
+          const targetColorId = (selectedOpt.colorId || '').toLowerCase();
+          if (color === targetColor || (targetColorId && color === targetColorId)) return true;
+          if (targetColor.includes('natural') && color.includes('natural')) return true;
+          if (targetColor.includes('black') && color.includes('black')) return true;
+          return color.includes(targetColor);
+        }
+
         if (filterVariant === 'mini-black') {
           return name.includes('mini') && (color.includes('black') || color.includes('shadow black'));
         }
@@ -1395,10 +1440,9 @@ const AdminDashboard = () => {
                       <Filter size={16} className="text-secondary-text" />
                       <select value={filterVariant} onChange={(e) => setFilterVariant(e.target.value)} className="bg-transparent text-xs font-bold uppercase tracking-widest text-primary-text outline-none cursor-pointer">
                         <option value="All">All Combinations</option>
-                        <option value="mini-black">Mini Black</option>
-                        <option value="mini-natural">Mini Natural</option>
-                        <option value="regular-black">Regular Black</option>
-                        <option value="regular-natural">Regular Natural</option>
+                        {variantFilterOptions.map((opt) => (
+                          <option key={opt.value} value={opt.value}>{opt.label}</option>
+                        ))}
                       </select>
                     </div>
                   </div>
