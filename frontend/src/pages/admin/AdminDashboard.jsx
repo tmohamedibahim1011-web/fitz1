@@ -186,10 +186,11 @@ const AdminDashboard = () => {
               name: c.name || '',
               hex: c.hex || '#C68642',
               priceOffset: c.priceOffset ?? 0,
+              stock: c.stock !== undefined ? c.stock : Math.round((Number(product.stock) || 0) / product.colors.length),
               image: c.image || '',
               hoverImage: c.hoverImage || ''
             }))
-          : [{ id: 'natural', name: 'Natural Finish', hex: '#D7CCC8', priceOffset: 0, image: '', hoverImage: '' }]
+          : [{ id: 'natural', name: 'Natural Finish', hex: '#D7CCC8', priceOffset: 0, stock: Number(product.stock) || 50, image: '', hoverImage: '' }]
       });
     } else {
       setEditingProduct(null);
@@ -205,7 +206,7 @@ const AdminDashboard = () => {
         badge: '',
         stock: '50',
         colors: [
-          { id: 'natural', name: 'Natural Finish', hex: '#D7CCC8', priceOffset: 0, image: '', hoverImage: '' }
+          { id: 'natural', name: 'Natural Finish', hex: '#D7CCC8', priceOffset: 0, stock: 50, image: '', hoverImage: '' }
         ]
       });
     }
@@ -229,7 +230,7 @@ const AdminDashboard = () => {
       ...productForm,
       colors: [
         ...productForm.colors,
-        { id: `finish-${productForm.colors.length + 1}`, name: 'New Finish', hex: '#1C1C1C', priceOffset: 0, image: '', hoverImage: '' }
+        { id: `finish-${productForm.colors.length + 1}`, name: 'New Finish', hex: '#1C1C1C', priceOffset: 0, stock: 25, image: '', hoverImage: '' }
       ]
     });
   };
@@ -260,9 +261,12 @@ const AdminDashboard = () => {
         name: c.name?.trim() || 'Standard',
         hex: c.hex || '#C68642',
         priceOffset: Number(c.priceOffset) || 0,
+        stock: c.stock !== undefined ? Math.max(0, parseInt(c.stock, 10) || 0) : Math.round((parseInt(productForm.stock, 10) || 0) / (productForm.colors.length || 1)),
         image: c.image?.trim() || primaryImage,
         hoverImage: c.hoverImage?.trim() || primaryHover
       }));
+
+      const computedTotalStock = sanitizedColors.reduce((sum, c) => sum + (c.stock || 0), 0);
 
       const productData = {
         name: productForm.name,
@@ -275,7 +279,7 @@ const AdminDashboard = () => {
         images: [...new Set(finalImages)],
         colors: sanitizedColors,
         basePrice: parseFloat(productForm.price),
-        stock: parseInt(productForm.stock, 10)
+        stock: computedTotalStock
       };
 
       const headers = token ? { Authorization: `Bearer ${token}` } : {};
@@ -2620,6 +2624,13 @@ const AdminDashboard = () => {
                     </button>
                   </div>
                   <div className="space-y-2">
+                    <div className="grid grid-cols-12 gap-2 px-2 text-[9px] font-bold uppercase tracking-widest text-secondary-text">
+                      <span className="col-span-4">Color Name</span>
+                      <span className="col-span-2">Swatch</span>
+                      <span className="col-span-2">+₹ Price</span>
+                      <span className="col-span-3">Image URL</span>
+                      <span className="col-span-1"></span>
+                    </div>
                     {productForm.colors.map((color, idx) => (
                       <div key={idx} className="grid grid-cols-12 gap-2 items-center bg-secondary-white/60 p-2 border border-black/5">
                         <input
