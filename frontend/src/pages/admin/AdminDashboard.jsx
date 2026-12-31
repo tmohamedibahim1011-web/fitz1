@@ -338,6 +338,10 @@ const AdminDashboard = () => {
     }
   };
 
+  const sumItems = (items) => (items || []).reduce((sum, item) => sum + (item.price * item.quantity), 0);
+  // Shipping is only stored inside totalAmount, so carry it over when items are edited
+  const editedOrderShipping = editingOrder ? Math.max(0, (editingOrder.totalAmount || 0) - sumItems(editingOrder.items)) : 0;
+
   const saveOrderEdit = async (e) => {
     e.preventDefault();
     try {
@@ -369,7 +373,7 @@ const AdminDashboard = () => {
           method: editingOrder.shippingAddress?.method || 'Free Shipping'
         },
         items: orderEditForm.items,
-        totalAmount: orderEditForm.items.reduce((sum, item) => sum + (item.price * item.quantity), 0),
+        totalAmount: sumItems(orderEditForm.items) + editedOrderShipping,
         paymentStatus: orderEditForm.paymentStatus,
         dispatchDate: orderEditForm.dispatchDate ? new Date(orderEditForm.dispatchDate) : undefined,
         expectedDeliveryDate: orderEditForm.expectedDeliveryDate ? new Date(orderEditForm.expectedDeliveryDate) : undefined
@@ -1542,7 +1546,12 @@ const AdminDashboard = () => {
                           <p className="text-[10px] text-secondary-text">{order.customerInfo?.phone}</p>
                         </td>
                         <td className="p-4 text-xs text-secondary-text">
-                          {order.items.map(i => <div key={i._id}>{i.quantity}x {i.name} ({i.color})</div>)}
+                          {order.items.map(i => (
+                            <div key={i._id}>
+                              {i.quantity}x {i.name} ({i.color})
+                              {i.price === 0 && <span className="ml-1 font-bold text-green-700">FREE</span>}
+                            </div>
+                          ))}
                         </td>
                         <td className="p-4 font-bold">₹{order.totalAmount.toFixed(2)}</td>
                         <td className="p-4">
@@ -1935,7 +1944,7 @@ const AdminDashboard = () => {
                               updatedItems[index] = {
                                 ...item,
                                 color: e.target.value,
-                                ...(matchedProd && selectedColorObj ? { price: (matchedProd.basePrice || 0) + (selectedColorObj.priceOffset || 0) } : {})
+                                ...(matchedProd && selectedColorObj && item.price !== 0 ? { price: (matchedProd.basePrice || 0) + (selectedColorObj.priceOffset || 0) } : {})
                               };
                               setOrderEditForm({ ...orderEditForm, items: updatedItems });
                             }}
@@ -2014,7 +2023,10 @@ const AdminDashboard = () => {
                   </div>
                   <div className="text-right">
                     <span className="text-[10px] font-bold uppercase tracking-widest text-secondary-text block mb-1">Total Amount</span>
-                    <span className="text-xl font-bold text-primary-text">₹{orderEditForm.items.reduce((sum, item) => sum + (item.price * item.quantity), 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                    <span className="text-xl font-bold text-primary-text">₹{(sumItems(orderEditForm.items) + editedOrderShipping).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                    {editedOrderShipping > 0 && (
+                      <span className="block text-[10px] text-secondary-text">Includes ₹{editedOrderShipping.toLocaleString()} shipping</span>
+                    )}
                   </div>
                 </div>
 

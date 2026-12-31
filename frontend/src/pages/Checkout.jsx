@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useCart } from '../context/CartContext';
+import ComboNudge from '../components/ComboNudge';
 import { ShieldCheck, Loader2, Check, X, MapPin, User, Home } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
@@ -46,7 +47,7 @@ const INDIAN_STATES = [
 ];
 
 const Checkout = () => {
-  const { cartItems, cartTotal, clearCart } = useCart();
+  const { cartItems, cartSubtotal, comboDiscount, orderLines, cartTotal, clearCart } = useCart();
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const navigate = useNavigate();
@@ -160,12 +161,12 @@ const Checkout = () => {
           zip: formData.zip,
           method: getShippingMethod()
         },
-        items: cartItems.map(item => ({
+        items: orderLines.map(({ item, quantity, unitPrice }) => ({
           productId: item.id,
           name: item.name,
           color: item.variant?.name || 'Standard',
-          price: item.price + (item.variant?.priceOffset || 0),
-          quantity: item.quantity
+          price: unitPrice,
+          quantity
         })),
         totalAmount: finalTotal
       });
@@ -249,12 +250,12 @@ const Checkout = () => {
           zip: formData.zip,
           method: getShippingMethod()
         },
-        items: cartItems.map(item => ({
+        items: orderLines.map(({ item, quantity, unitPrice }) => ({
           productId: item.id,
           name: item.name,
           color: item.variant?.name || 'Standard',
-          price: item.price + (item.variant?.priceOffset || 0),
-          quantity: item.quantity
+          price: unitPrice,
+          quantity
         })),
         totalAmount: finalTotal,
         paymentStatus: 'pending'
@@ -286,6 +287,7 @@ const Checkout = () => {
         {/* Order Summary Sidebar - Shown above form */}
         <div className="bg-secondary-white p-6 border border-black/5 mb-8">
           <h2 className="text-sm font-bold uppercase tracking-widest text-primary-text mb-4">Order Summary</h2>
+          <ComboNudge />
           <div className="space-y-3 max-h-[30vh] overflow-y-auto">
             {cartItems.map((item) => {
               const itemPrice = item.variant ? item.price + item.variant.priceOffset : item.price;
@@ -317,8 +319,14 @@ const Checkout = () => {
           <div className="border-t border-black/10 mt-4 pt-4 space-y-2">
             <div className="flex justify-between text-sm">
               <span className="text-secondary-text">Subtotal</span>
-              <span>Rs. {cartTotal.toLocaleString()}</span>
+              <span>Rs. {cartSubtotal.toLocaleString()}</span>
             </div>
+            {comboDiscount > 0 && (
+              <div className="flex justify-between text-sm text-green-700 font-medium">
+                <span>New Year Combo (free Mini)</span>
+                <span>- Rs. {comboDiscount.toLocaleString()}</span>
+              </div>
+            )}
             <div className="flex justify-between text-sm items-center">
               <span className="text-secondary-text">Shipping</span>
               {isStateSelected ? (
@@ -525,8 +533,14 @@ const Checkout = () => {
                 <div className="border border-black/10 rounded-lg p-4">
                   <div className="flex justify-between text-sm mb-1">
                     <span className="text-secondary-text">Subtotal</span>
-                    <span>Rs. {cartTotal.toLocaleString()}</span>
+                    <span>Rs. {cartSubtotal.toLocaleString()}</span>
                   </div>
+                  {comboDiscount > 0 && (
+                    <div className="flex justify-between text-sm mb-1 text-green-700 font-medium">
+                      <span>New Year Combo (free Mini)</span>
+                      <span>- Rs. {comboDiscount.toLocaleString()}</span>
+                    </div>
+                  )}
                   <div className="flex justify-between text-sm mb-1">
                     <span className="text-secondary-text">Shipping</span>
                     <span className={`font-semibold ${shipping === 0 ? 'text-green-600' : 'text-primary-text'}`}>

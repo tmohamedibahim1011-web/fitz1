@@ -1,4 +1,5 @@
 import { createContext, useContext, useState, useEffect } from 'react';
+import { applyCombo, getUnitPrice } from '../utils/comboOffer';
 
 const CartContext = createContext();
 
@@ -72,10 +73,10 @@ export const CartProvider = ({ children }) => {
 
   const clearCart = () => setCartItems([]);
 
-  const cartTotal = cartItems.reduce((total, item) => {
-    const itemPrice = (item.price || 0) + (item.variant?.priceOffset || 0);
-    return total + (itemPrice * item.quantity);
-  }, 0);
+  const cartSubtotal = cartItems.reduce((total, item) => total + getUnitPrice(item) * item.quantity, 0);
+  const { lines: orderLines, discount: comboDiscount, unclaimedMinis } = applyCombo(cartItems);
+  // What the customer pays before shipping
+  const cartTotal = cartSubtotal - comboDiscount;
 
   const cartCount = cartItems.reduce((count, item) => count + item.quantity, 0);
 
@@ -90,6 +91,10 @@ export const CartProvider = ({ children }) => {
       removeFromCart,
       updateQuantity,
       clearCart,
+      cartSubtotal,
+      comboDiscount,
+      orderLines,
+      unclaimedMinis,
       cartTotal,
       cartCount
     }}>

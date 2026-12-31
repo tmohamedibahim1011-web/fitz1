@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { Filter, ChevronDown, Loader2 } from 'lucide-react';
 import ProductCard from '../components/ProductCard';
+import ComboOffer from '../components/ComboOffer';
 import axios from 'axios';
 
 const Products = () => {
@@ -44,6 +45,7 @@ const Products = () => {
       </header>
 
       <div className="container mx-auto px-6 max-w-6xl">
+        <ComboOffer products={products} />
         {isLoading ? (
           <div className="flex justify-center items-center py-20">
             <Loader2 className="animate-spin text-luxury-gold" size={40} />

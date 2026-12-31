@@ -2,9 +2,10 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { X, Minus, Plus, ShoppingBag, ArrowRight } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useCart } from '../context/CartContext';
+import ComboNudge from './ComboNudge';
 
 const CartDrawer = () => {
-  const { isCartOpen, closeCart, cartItems, removeFromCart, updateQuantity, cartTotal } = useCart();
+  const { isCartOpen, closeCart, cartItems, removeFromCart, updateQuantity, cartSubtotal, comboDiscount, cartTotal } = useCart();
   const navigate = useNavigate();
 
   const handleCheckout = () => {
@@ -126,6 +127,19 @@ const CartDrawer = () => {
             {/* Footer */}
             {cartItems.length > 0 && (
               <div className="border-t border-black/10 p-6 bg-white/80">
+                <ComboNudge onNavigate={closeCart} />
+                {comboDiscount > 0 && (
+                  <div className="space-y-1 mb-3 text-sm">
+                    <div className="flex justify-between text-secondary-text">
+                      <span>Items</span>
+                      <span>Rs. {cartSubtotal.toLocaleString()}</span>
+                    </div>
+                    <div className="flex justify-between text-green-700 font-medium">
+                      <span>New Year Combo (free Mini)</span>
+                      <span>- Rs. {comboDiscount.toLocaleString()}</span>
+                    </div>
+                  </div>
+                )}
                 <div className="flex justify-between items-center mb-2">
                   <span className="text-secondary-text text-sm uppercase tracking-widest font-medium">Subtotal</span>
                   <span className="text-xl font-bold text-primary-text">Rs. {cartTotal.toLocaleString()}</span>

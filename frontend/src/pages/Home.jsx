@@ -8,6 +8,7 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import vary from "../assets/photoshoot/vary-product.webp"
 import product3d from "../assets/3dproduct.webp";
 import ProductCard from '../components/ProductCard';
+import ComboOffer from '../components/ComboOffer';
 import natural from "../assets/products/regularnatural.webp"
 import black from "../assets/products/regularblack.webp"
 import mininatural from "../assets/products/mininatural.webp"
@@ -362,6 +363,9 @@ const Home = () => {
       {/* PRODUCTS SECTION (Standard Cards) */}
       <section className="py-32 bg-secondary-white relative z-20 border-y border-black/5">
         <div className="container mx-auto px-6">
+          <div className="max-w-6xl mx-auto">
+            <ComboOffer products={products} />
+          </div>
           <motion.div
             initial="hidden" whileInView="visible" viewport={{ once: true, margin: "-100px" }} variants={fadeInUp}
             className="text-center mb-16"

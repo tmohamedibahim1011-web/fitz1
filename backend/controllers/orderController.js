@@ -31,6 +31,14 @@ const decrementProductStock = async (productId, itemColor, quantity) => {
   await product.save();
 };
 
+// Per-unit shipping rates. Must match getItemShippingRate in frontend Checkout.jsx.
+const getDefaultItemShipping = (item, isTN) => {
+  const name = (item.name || '').toLowerCase();
+  if (name.includes('shena') || name.includes('pushup board')) return isTN ? 0 : 100;
+  const isMini = name.includes('mini');
+  return isTN ? (isMini ? 50 : 80) : (isMini ? 80 : 100);
+};
+
 // Create new order
 const createOrder = async (req, res) => {
   try {
@@ -78,12 +86,7 @@ const createOrder = async (req, res) => {
       const subtotal = flatItems.reduce((sum, item) => sum + item.price, 0);
       const totalShipping = Math.max(0, totalAmount - subtotal);
 
-      const getDefaultItemShipping = (item) => {
-        const isMini = (item.name || '').toLowerCase().includes('mini');
-        return isTN ? (isMini ? 50 : 80) : (isMini ? 80 : 100);
-      };
-
-      const sumDefaultShipping = flatItems.reduce((sum, item) => sum + getDefaultItemShipping(item), 0);
+      const sumDefaultShipping = flatItems.reduce((sum, item) => sum + getDefaultItemShipping(item, isTN), 0);
       const useDefaultRates = sumDefaultShipping === totalShipping;
       const fallbackShippingPerItem = Math.floor(totalShipping / flatItems.length);
       const fallbackRemainder = totalShipping - (fallbackShippingPerItem * flatItems.length);
@@ -92,11 +95,13 @@ const createOrder = async (req, res) => {
         const item = flatItems[i];
         const isMini = (item.name || '').toLowerCase().includes('mini');
         const itemShipping = useDefaultRates 
-          ? getDefaultItemShipping(item)
+          ? getDefaultItemShipping(item, isTN)
           : fallbackShippingPerItem + (i === 0 ? fallbackRemainder : 0);
         const itemTotal = item.price + itemShipping;
 
-        let shippingMethod = isMini 
+        let shippingMethod = itemShipping === 0
+          ? 'Free Shipping'
+          : isMini 
           ? `Mini Shipping (${isTN ? 'TN ' : ''}Rs.${itemShipping})` 
           : `Standard Shipping (${isTN ? 'TN ' : ''}Rs.${itemShipping})`;
 
@@ -197,12 +202,7 @@ const createOrderWithPayment = async (req, res) => {
       const subtotal = flatItems.reduce((sum, item) => sum + item.price, 0);
       const totalShipping = Math.max(0, totalAmount - subtotal);
 
-      const getDefaultItemShipping = (item) => {
-        const isMini = (item.name || '').toLowerCase().includes('mini');
-        return isTN ? (isMini ? 50 : 80) : (isMini ? 80 : 100);
-      };
-
-      const sumDefaultShipping = flatItems.reduce((sum, item) => sum + getDefaultItemShipping(item), 0);
+      const sumDefaultShipping = flatItems.reduce((sum, item) => sum + getDefaultItemShipping(item, isTN), 0);
       const useDefaultRates = sumDefaultShipping === totalShipping;
       const fallbackShippingPerItem = Math.floor(totalShipping / flatItems.length);
       const fallbackRemainder = totalShipping - (fallbackShippingPerItem * flatItems.length);
@@ -211,11 +211,13 @@ const createOrderWithPayment = async (req, res) => {
         const item = flatItems[i];
         const isMini = (item.name || '').toLowerCase().includes('mini');
         const itemShipping = useDefaultRates 
-          ? getDefaultItemShipping(item)
+          ? getDefaultItemShipping(item, isTN)
           : fallbackShippingPerItem + (i === 0 ? fallbackRemainder : 0);
         const itemTotal = item.price + itemShipping;
 
-        let shippingMethod = isMini 
+        let shippingMethod = itemShipping === 0
+          ? 'Free Shipping'
+          : isMini 
           ? `Mini Shipping (${isTN ? 'TN ' : ''}Rs.${itemShipping})` 
           : `Standard Shipping (${isTN ? 'TN ' : ''}Rs.${itemShipping})`;
 
