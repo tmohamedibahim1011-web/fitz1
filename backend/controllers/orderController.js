@@ -3,6 +3,7 @@ const Product = require('../models/Product');
 const Razorpay = require('razorpay');
 const crypto = require('crypto');
 const { generateOrderId, calculateExpectedDeliveryDate, calculateOrderDates } = require('../utils/helpers');
+const { priceOrder, OrderError } = require('../utils/pricing');
 const mongoose = require('mongoose');
 
 // Helper to decrement stock color-wise and globally
@@ -31,98 +32,60 @@ const decrementProductStock = async (productId, itemColor, quantity) => {
   await product.save();
 };
 
-// Per-unit shipping rates. Must match getItemShippingRate in frontend Checkout.jsx.
-const getDefaultItemShipping = (item, isTN) => {
-  const name = (item.name || '').toLowerCase();
-  if (name.includes('shena') || name.includes('pushup board')) return isTN ? 0 : 100;
-  const isMini = name.includes('mini');
-  return isTN ? (isMini ? 50 : 80) : (isMini ? 80 : 100);
+const findProduct = (id) =>
+  typeof id === 'string' && mongoose.Types.ObjectId.isValid(id) ? Product.findById(id) : null;
+
+const sendOrderError = (res, error) => {
+  if (error instanceof OrderError) {
+    return res.status(error.status).json({ success: false, code: error.code, message: error.message });
+  }
+  console.error('Create Order Error:', error);
+  return res.status(500).json({ success: false, message: error.message });
+};
+
+// Reduces stock and saves one order per unit. Only the listed fields come from the customer,
+// so a request can't set its own price, payment status or payment ID.
+const saveOrders = async ({ units, isTN }, { customerInfo, shippingAddress }, paymentId) => {
+  for (const unit of units) {
+    await decrementProductStock(unit.productId, unit.color, 1);
+  }
+
+  const baseOrderId = await generateOrderId(Order);
+  const { dispatchDate, expectedDeliveryDate } = calculateOrderDates(Date.now(), shippingAddress?.state || '', units);
+  const isSingle = units.length === 1;
+  const savedOrders = [];
+
+  for (const [i, { shipping, ...unit }] of units.entries()) {
+    const isMini = unit.name.toLowerCase().includes('mini');
+    const splitMethod = shipping === 0
+      ? 'Free Shipping'
+      : `${isMini ? 'Mini' : 'Standard'} Shipping (${isTN ? 'TN ' : ''}Rs.${shipping})`;
+
+    const newOrder = new Order({
+      customerInfo,
+      shippingAddress: isSingle ? shippingAddress : { ...shippingAddress, method: splitMethod },
+      items: [{ ...unit, quantity: 1 }],
+      totalAmount: unit.price + shipping,
+      orderId: isSingle ? baseOrderId : `${baseOrderId}-${i + 1}`,
+      paymentId,
+      paymentStatus: 'pending',
+      dispatchDate,
+      expectedDeliveryDate
+    });
+    await newOrder.save();
+    savedOrders.push(newOrder);
+  }
+
+  return savedOrders;
 };
 
 // Create new order
 const createOrder = async (req, res) => {
   try {
-    const { items, totalAmount, customerInfo, shippingAddress } = req.body;
+    const { items, totalAmount, shippingAddress } = req.body;
+    const priced = await priceOrder({ items, totalAmount, state: shippingAddress?.state }, findProduct);
+    const savedOrders = await saveOrders(priced, req.body);
 
-    // Decrease stock for each item
-    for (const item of items) {
-      await decrementProductStock(item.productId, item.color, item.quantity);
-    }
-
-    // Generate base order ID
-    const baseOrderId = await generateOrderId(Order);
-    const savedOrders = [];
-
-    // Flatten items so that every single unit is a separate item of quantity 1
-    const flatItems = [];
-    for (const item of items) {
-      const qty = item.quantity || 1;
-      for (let q = 0; q < qty; q++) {
-        flatItems.push({
-          productId: item.productId,
-          name: item.name,
-          color: item.color,
-          price: item.price,
-          quantity: 1
-        });
-      }
-    }
-
-    const shippingState = shippingAddress ? shippingAddress.state : '';
-    const { dispatchDate, expectedDeliveryDate } = calculateOrderDates(Date.now(), shippingState, flatItems);
-
-    if (flatItems.length <= 1) {
-      const newOrder = new Order({
-        ...req.body,
-        items: flatItems,
-        orderId: baseOrderId,
-        dispatchDate,
-        expectedDeliveryDate
-      });
-      await newOrder.save();
-      savedOrders.push(newOrder);
-    } else {
-      const isTN = shippingState.toLowerCase().trim() === 'tamil nadu' || shippingState.toLowerCase().trim() === 'tn';
-      const subtotal = flatItems.reduce((sum, item) => sum + item.price, 0);
-      const totalShipping = Math.max(0, totalAmount - subtotal);
-
-      const sumDefaultShipping = flatItems.reduce((sum, item) => sum + getDefaultItemShipping(item, isTN), 0);
-      const useDefaultRates = sumDefaultShipping === totalShipping;
-      const fallbackShippingPerItem = Math.floor(totalShipping / flatItems.length);
-      const fallbackRemainder = totalShipping - (fallbackShippingPerItem * flatItems.length);
-
-      for (let i = 0; i < flatItems.length; i++) {
-        const item = flatItems[i];
-        const isMini = (item.name || '').toLowerCase().includes('mini');
-        const itemShipping = useDefaultRates 
-          ? getDefaultItemShipping(item, isTN)
-          : fallbackShippingPerItem + (i === 0 ? fallbackRemainder : 0);
-        const itemTotal = item.price + itemShipping;
-
-        let shippingMethod = itemShipping === 0
-          ? 'Free Shipping'
-          : isMini 
-          ? `Mini Shipping (${isTN ? 'TN ' : ''}Rs.${itemShipping})` 
-          : `Standard Shipping (${isTN ? 'TN ' : ''}Rs.${itemShipping})`;
-
-        const newOrder = new Order({
-          customerInfo,
-          shippingAddress: {
-            ...shippingAddress,
-            method: shippingMethod
-          },
-          items: [item],
-          totalAmount: itemTotal,
-          orderId: `${baseOrderId}-${i + 1}`,
-          paymentStatus: req.body.paymentStatus || 'pending',
-          dispatchDate,
-          expectedDeliveryDate
-        });
-        await newOrder.save();
-        savedOrders.push(newOrder);
-      }
-    }
-    
     res.status(201).json({ 
       success: true, 
       order: savedOrders[0], 
@@ -130,7 +93,7 @@ const createOrder = async (req, res) => {
       orderIds: savedOrders.map(o => o.orderId)
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    sendOrderError(res, error);
   }
 };
 
@@ -140,7 +103,8 @@ const createOrderWithPayment = async (req, res) => {
     const keyId = process.env.RAZORPAY_KEY_ID?.trim();
     const keySecret = process.env.RAZORPAY_KEY_SECRET?.trim();
     
-    const { totalAmount, items, customerInfo, shippingAddress } = req.body;
+    const { totalAmount, items, shippingAddress } = req.body;
+    const priced = await priceOrder({ items, totalAmount, state: shippingAddress?.state }, findProduct);
     
     let razorpayOrderId = null;
     let isTestMode = false;
@@ -151,94 +115,14 @@ const createOrderWithPayment = async (req, res) => {
     } else {
       const razorpay = new Razorpay({ key_id: keyId, key_secret: keySecret });
       const rzOrder = await razorpay.orders.create({
-        amount: Math.round(totalAmount * 100),
+        amount: Math.round(priced.total * 100),
         currency: 'INR',
         receipt: 'rcpt_' + Date.now()
       });
       razorpayOrderId = rzOrder.id;
     }
     
-    // Decrease stock for each item
-    for (const item of items) {
-      await decrementProductStock(item.productId, item.color, item.quantity);
-    }
-
-    const baseOrderId = await generateOrderId(Order);
-    const savedOrders = [];
-
-    // Flatten items so that every single unit is a separate item of quantity 1
-    const flatItems = [];
-    for (const item of items) {
-      const qty = item.quantity || 1;
-      for (let q = 0; q < qty; q++) {
-        flatItems.push({
-          productId: item.productId,
-          name: item.name,
-          color: item.color,
-          price: item.price,
-          quantity: 1
-        });
-      }
-    }
-
-    const shippingState = shippingAddress ? shippingAddress.state : '';
-    const { dispatchDate, expectedDeliveryDate } = calculateOrderDates(Date.now(), shippingState, flatItems);
-
-    if (flatItems.length <= 1) {
-      const newOrder = new Order({
-        ...req.body,
-        items: flatItems,
-        orderId: baseOrderId,
-        paymentId: razorpayOrderId,
-        paymentStatus: 'pending',
-        dispatchDate,
-        expectedDeliveryDate
-      });
-      
-      await newOrder.save();
-      savedOrders.push(newOrder);
-    } else {
-      const isTN = shippingState.toLowerCase().trim() === 'tamil nadu' || shippingState.toLowerCase().trim() === 'tn';
-      const subtotal = flatItems.reduce((sum, item) => sum + item.price, 0);
-      const totalShipping = Math.max(0, totalAmount - subtotal);
-
-      const sumDefaultShipping = flatItems.reduce((sum, item) => sum + getDefaultItemShipping(item, isTN), 0);
-      const useDefaultRates = sumDefaultShipping === totalShipping;
-      const fallbackShippingPerItem = Math.floor(totalShipping / flatItems.length);
-      const fallbackRemainder = totalShipping - (fallbackShippingPerItem * flatItems.length);
-
-      for (let i = 0; i < flatItems.length; i++) {
-        const item = flatItems[i];
-        const isMini = (item.name || '').toLowerCase().includes('mini');
-        const itemShipping = useDefaultRates 
-          ? getDefaultItemShipping(item, isTN)
-          : fallbackShippingPerItem + (i === 0 ? fallbackRemainder : 0);
-        const itemTotal = item.price + itemShipping;
-
-        let shippingMethod = itemShipping === 0
-          ? 'Free Shipping'
-          : isMini 
-          ? `Mini Shipping (${isTN ? 'TN ' : ''}Rs.${itemShipping})` 
-          : `Standard Shipping (${isTN ? 'TN ' : ''}Rs.${itemShipping})`;
-
-        const newOrder = new Order({
-          customerInfo,
-          shippingAddress: {
-            ...shippingAddress,
-            method: shippingMethod
-          },
-          items: [item],
-          totalAmount: itemTotal,
-          orderId: `${baseOrderId}-${i + 1}`,
-          paymentId: razorpayOrderId,
-          paymentStatus: 'pending',
-          dispatchDate,
-          expectedDeliveryDate
-        });
-        await newOrder.save();
-        savedOrders.push(newOrder);
-      }
-    }
+    const savedOrders = await saveOrders(priced, req.body, razorpayOrderId);
     
     res.status(201).json({ 
       success: true, 
@@ -250,8 +134,7 @@ const createOrderWithPayment = async (req, res) => {
       keyId: isTestMode ? 'rzp_test_demo_key' : keyId
     });
   } catch (error) {
-    console.error('Create Order With Payment Error:', error);
-    res.status(500).json({ success: false, message: error.message });
+    sendOrderError(res, error);
   }
 };
 

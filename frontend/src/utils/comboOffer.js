@@ -1,5 +1,6 @@
 // 2027 New Year Combo: every Regular Parallettes + Shena Board pair in the cart
 // makes one Mini Parallettes free, in any finish.
+// Keep `enabled` and `endsAt` in step with backend/utils/pricing.js, which decides the real price.
 export const NEW_YEAR_COMBO = {
   enabled: true,
   // Last moment the offer is valid, e.g. '2027-01-15T23:59:59+05:30'. null = runs until disabled.

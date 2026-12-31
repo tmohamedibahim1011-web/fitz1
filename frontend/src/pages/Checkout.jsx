@@ -47,7 +47,7 @@ const INDIAN_STATES = [
 ];
 
 const Checkout = () => {
-  const { cartItems, cartSubtotal, comboDiscount, orderLines, cartTotal, clearCart } = useCart();
+  const { cartItems, cartSubtotal, comboDiscount, orderLines, cartTotal, clearCart, refreshCart } = useCart();
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const navigate = useNavigate();
@@ -229,7 +229,12 @@ const Checkout = () => {
       }
     } catch (error) {
       console.error('Payment error:', error);
-      toast.error('Could not initiate payment. Please try again.');
+      const { code, message } = error.response?.data || {};
+      if (code === 'PRICE_CHANGED' || code === 'PRODUCT_UNAVAILABLE') {
+        const res = await axios.get(`${import.meta.env.VITE_API_URL}/products`).catch(() => null);
+        if (res?.data.success) refreshCart(res.data.products);
+      }
+      toast.error(code ? message : 'Could not initiate payment. Please try again.');
       setIsProcessing(false);
     }
   };

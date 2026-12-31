@@ -310,7 +310,9 @@ const verifyPayment = async (req, res) => {
       }
       if (orders.length === 0 && order_id) {
         const singleOrder = await Order.findById(order_id);
-        if (singleOrder) {
+        // Only the order this payment already belongs to (the webhook may have got here first).
+        // Otherwise one real payment could be replayed to mark other orders as paid.
+        if (singleOrder && singleOrder.paymentId === razorpay_payment_id) {
           orders = [singleOrder];
         }
       }

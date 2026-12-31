@@ -73,6 +73,21 @@ export const CartProvider = ({ children }) => {
 
   const clearCart = () => setCartItems([]);
 
+  // Bring saved cart items up to date with the shop's current names and prices
+  const refreshCart = (products) => {
+    setCartItems(prev => prev.map(item => {
+      const product = products.find(p => p._id === item.id);
+      if (!product) return item;
+      const color = product.colors?.find(c => c.id === item.variant?.id);
+      return {
+        ...item,
+        name: product.name,
+        price: product.basePrice,
+        variant: color ? { ...item.variant, name: color.name, priceOffset: color.priceOffset || 0 } : item.variant
+      };
+    }));
+  };
+
   const cartSubtotal = cartItems.reduce((total, item) => total + getUnitPrice(item) * item.quantity, 0);
   const { lines: orderLines, discount: comboDiscount, unclaimedMinis } = applyCombo(cartItems);
   // What the customer pays before shipping
@@ -91,6 +106,7 @@ export const CartProvider = ({ children }) => {
       removeFromCart,
       updateQuantity,
       clearCart,
+      refreshCart,
       cartSubtotal,
       comboDiscount,
       orderLines,
