@@ -93,7 +93,7 @@ const ComboOffer = ({ products }) => {
         <p className="text-secondary-text text-sm md:text-base mt-3 max-w-2xl mx-auto">
           Buy one <span className="text-primary-text font-medium">Regular Parallettes</span> and one{' '}
           <span className="text-primary-text font-medium">Shena Board</span>, and get a{' '}
-          <span className="text-luxury-gold font-semibold">Mini Parallettes (Natural Finish) Free</span>.
+          <span className="text-luxury-gold font-semibold">Mini Parallettes Free</span>.
         </p>
       </div>
 
@@ -204,7 +204,7 @@ const ComboOffer = ({ products }) => {
             </span>
           </div>
           <span className="block text-xs text-secondary-text mt-1.5">
-            Includes free Mini Parallettes (Natural Finish). Shipping is added at checkout.
+            Includes free Mini Parallettes. Shipping is added at checkout.
           </span>
         </div>
         <motion.button
