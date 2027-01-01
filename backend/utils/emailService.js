@@ -1,6 +1,15 @@
 const path = require('path');
 const fs = require('fs');
 
+const loadStaticDataUri = (relativePath) => {
+  const fullPath = path.join(__dirname, relativePath);
+  if (!fs.existsSync(fullPath)) return null;
+  return `data:image/png;base64,${fs.readFileSync(fullPath).toString('base64')}`;
+};
+
+const CACHED_LOGO_URI = loadStaticDataUri('../assets/fitz1.png');
+const CACHED_SIGN_URI = loadStaticDataUri('../assets/sign.png');
+
 /**
  * Sends an email using Brevo's HTTP API (bypasses all SMTP ESOCKET/ETIMEDOUT issues).
  *
@@ -41,26 +50,12 @@ const sendEmail = async (
       }
     }
 
-    // 2. Add static logo (if it exists)
-    const logoPath = path.join(__dirname, '../assets/fitz1.png');
-    if (fs.existsSync(logoPath)) {
-      brevoAttachments.push({
-        name: 'fitz1.png',
-        content: fs.readFileSync(logoPath).toString('base64')
-      });
-      // Replace CID in HTML with Brevo attachment reference (or fallback to base64 if needed)
-      // Actually, for Brevo API, standard attachment works for cid if name matches, or we just embed it
-      htmlContent = htmlContent.replace('cid:fitz1logo', `data:image/png;base64,${fs.readFileSync(logoPath).toString('base64')}`);
+    // 2. Embed cached static logo & signature data URIs
+    if (CACHED_LOGO_URI) {
+      htmlContent = htmlContent.replace('cid:fitz1logo', CACHED_LOGO_URI);
     }
-
-    // 3. Add static signature (if it exists)
-    const signPath = path.join(__dirname, '../assets/sign.png');
-    if (fs.existsSync(signPath)) {
-      brevoAttachments.push({
-        name: 'sign.png',
-        content: fs.readFileSync(signPath).toString('base64')
-      });
-      htmlContent = htmlContent.replace('cid:fitz1sign', `data:image/png;base64,${fs.readFileSync(signPath).toString('base64')}`);
+    if (CACHED_SIGN_URI) {
+      htmlContent = htmlContent.replace('cid:fitz1sign', CACHED_SIGN_URI);
     }
 
     const payload = {

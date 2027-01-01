@@ -2,6 +2,15 @@ const { jsPDF } = require('jspdf');
 const fs = require('fs');
 const path = require('path');
 
+const loadPngDataUri = (relativePath) => {
+  const fullPath = path.join(__dirname, relativePath);
+  if (!fs.existsSync(fullPath)) return null;
+  return 'data:image/png;base64,' + fs.readFileSync(fullPath).toString('base64');
+};
+
+const CACHED_PDF_LOGO = loadPngDataUri('../assets/fitz1.png');
+const CACHED_PDF_SIGN = loadPngDataUri('../assets/sign.png');
+
 /**
  * Converts a number to Indian Rupees in words
  */
@@ -63,11 +72,9 @@ const generateInvoicePdf = (order) => {
   doc.text('State: 33-Tamil Nadu', 15, currentHeaderY + 15);
 
   // 3. Logo (Right)
-  const logoPath = path.join(__dirname, '../assets/fitz1.png');
-  if (fs.existsSync(logoPath)) {
+  if (CACHED_PDF_LOGO) {
     try {
-      const imgData = 'data:image/png;base64,' + fs.readFileSync(logoPath).toString('base64');
-      doc.addImage(imgData, 'PNG', 160, 20, 25, 15);
+      doc.addImage(CACHED_PDF_LOGO, 'PNG', 160, 20, 25, 15);
     } catch (err) {
       console.error('PDF Logo render failed:', err.message);
     }
@@ -183,11 +190,10 @@ const generateInvoicePdf = (order) => {
   doc.text('For: Fitz1', 150, currentY, { align: 'center' });
   
   currentY += 2;
-  const signPath = path.join(__dirname, '../assets/sign.png');
-  if (fs.existsSync(signPath)) {
+  // Signature Image
+  if (CACHED_PDF_SIGN) {
     try {
-      const signData = 'data:image/png;base64,' + fs.readFileSync(signPath).toString('base64');
-      doc.addImage(signData, 'PNG', 135, currentY, 30, 15);
+      doc.addImage(CACHED_PDF_SIGN, 'PNG', 135, currentY, 30, 15);
     } catch (err) {
       console.error('PDF Signature render failed:', err.message);
     }

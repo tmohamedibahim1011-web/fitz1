@@ -278,6 +278,96 @@ const createPaymentOrder = async (req, res) => {
   }
 };
 
+const buildCombinedOrder = (orders) => {
+  if (orders.length === 1) return orders[0];
+  const first = orders[0].toObject ? orders[0].toObject() : orders[0];
+  const baseOrderId = (first.orderId || '').replace(/-\d+$/, '');
+  const items = orders.flatMap((o) => o.items || []);
+  const totalAmount = orders.reduce((sum, o) => sum + (o.totalAmount || 0), 0);
+  const methods = [...new Set(orders.map((o) => o.shippingAddress?.method).filter(Boolean))];
+  return {
+    ...first,
+    orderId: baseOrderId || first.orderId,
+    items,
+    totalAmount,
+    shippingAddress: {
+      ...(first.shippingAddress || {}),
+      method: methods.length > 0 ? methods.join(' + ') : (first.shippingAddress?.method || 'Standard Shipping')
+    }
+  };
+};
+
+const processPaidOrdersAndNotify = async (orders, paymentId, sourceLabel = 'PAYMENT') => {
+  if (!orders || orders.length === 0) return;
+
+  for (const order of orders) {
+    if (order.paymentStatus !== 'paid') {
+      order.paymentStatus = 'paid';
+      order.paymentId = paymentId;
+      await order.save();
+    }
+  }
+
+  const orderIds = orders.map((o) => o._id);
+  const claimResult = await Order.updateMany(
+    { _id: { $in: orderIds }, emailSent: false },
+    { $set: { emailSent: true } }
+  );
+
+  if (!claimResult.modifiedCount) {
+    console.log(`⚠️ [${sourceLabel}] Emails already processed for order(s): ${orders[0].orderId}`);
+    return;
+  }
+
+  const combinedOrder = buildCombinedOrder(orders);
+  console.log(`✅ [${sourceLabel}] Sending combined confirmation email & invoice for ${combinedOrder.orderId} (${combinedOrder.items.length} item(s))...`);
+
+  const adminEmailContent = generateOrderEmailHtml(combinedOrder, true);
+  const customerEmailContent = generateOrderEmailHtml(combinedOrder, false);
+  const adminEmailAddress = process.env.ADMIN_EMAIL || 'kavinath50@gmail.com';
+
+  let attachments = [];
+  try {
+    const pdfBuffer = generateInvoicePdf(combinedOrder);
+    attachments.push({
+      filename: `Invoice-${combinedOrder.orderId}.pdf`,
+      content: pdfBuffer,
+      contentType: 'application/pdf'
+    });
+  } catch (pdfErr) {
+    console.error(`❌ [${sourceLabel}] Failed to generate invoice PDF for ${combinedOrder.orderId}:`, pdfErr.message);
+  }
+
+  Promise.all([
+    sendEmail('New Order Confirmed - Fitzone', adminEmailContent, adminEmailAddress, 'Fitzone Admin', `${sourceLabel}_ADMIN`, attachments)
+      .then((sent) => {
+        if (sent) console.log(`✅ [${sourceLabel}] Admin email sent for ${combinedOrder.orderId}.`);
+        else console.error(`❌ [${sourceLabel}] Admin email returned false for ${combinedOrder.orderId}.`);
+        return sent;
+      })
+      .catch((err) => {
+        console.error(`❌ [${sourceLabel}] Admin email threw error for ${combinedOrder.orderId}:`, err.code, err.responseCode, err.message);
+        return false;
+      }),
+
+    sendEmail('Your Order has been Confirmed! - Fitzone', customerEmailContent, combinedOrder.customerInfo.email, `${combinedOrder.customerInfo.firstName} ${combinedOrder.customerInfo.lastName}`, `${sourceLabel}_CUSTOMER`, attachments)
+      .then((sent) => {
+        if (sent) console.log(`✅ [${sourceLabel}] Customer email sent for ${combinedOrder.orderId}.`);
+        else console.error(`❌ [${sourceLabel}] Customer email returned false for ${combinedOrder.orderId}.`);
+        return sent;
+      })
+      .catch((err) => {
+        console.error(`❌ [${sourceLabel}] Customer email threw error for ${combinedOrder.orderId}:`, err.code, err.responseCode, err.message);
+        return false;
+      })
+  ]).then(async ([adminSent, customerSent]) => {
+    if (!adminSent && !customerSent) {
+      console.warn(`⚠️ [${sourceLabel}] Both emails failed for ${combinedOrder.orderId}. Resetting emailSent=false for retry...`);
+      await Order.updateMany({ _id: { $in: orderIds } }, { $set: { emailSent: false } });
+    }
+  });
+};
+
 // Verify Payment
 const verifyPayment = async (req, res) => {
   try {
@@ -319,82 +409,7 @@ const verifyPayment = async (req, res) => {
 
       console.log(`🔍 [DEBUG] Database Orders Search: Found ${orders.length} orders to update.`);
 
-      for (const order of orders) {
-        console.log(`🔍 [DEBUG] Order ${order.orderId}: paymentStatus is ${order.paymentStatus}, emailSent is ${order.emailSent}`);
-
-        let needsEmail = !order.emailSent;
-
-        if (order.paymentStatus !== 'paid' || needsEmail) {
-          order.paymentStatus = 'paid';
-          order.paymentId = razorpay_payment_id;
-          await order.save();
-
-          if (needsEmail) {
-            console.log(`🔍 [DEBUG] Triggering email services in background for order: ${order.orderId}...`);
-
-            // Atomically claim the email send slot — prevents duplicate sends from concurrent webhooks
-            const updatedOrder = await Order.findOneAndUpdate(
-              { _id: order._id, emailSent: false },
-              { $set: { emailSent: true } },
-              { new: true }
-            );
-
-            if (updatedOrder) {
-              console.log(`✅ Atomic update successful for order ${updatedOrder.orderId}. Sending emails...`);
-              const adminEmailContent = generateOrderEmailHtml(updatedOrder, true);
-              const customerEmailContent = generateOrderEmailHtml(updatedOrder, false);
-              const adminEmailAddress = process.env.ADMIN_EMAIL || 'kavinath50@gmail.com';
-
-              let attachments = [];
-              try {
-                const pdfBuffer = generateInvoicePdf(updatedOrder);
-                attachments.push({
-                  filename: `Invoice-${updatedOrder.orderId}.pdf`,
-                  content: pdfBuffer,
-                  contentType: 'application/pdf'
-                });
-              } catch (pdfErr) {
-                console.error(`❌ Failed to generate invoice PDF for ${updatedOrder.orderId}:`, pdfErr.message);
-              }
-
-              // Send both emails and track results
-              // If BOTH fail, reset emailSent=false so the next Razorpay webhook retry can try again
-              const orderIdToReset = updatedOrder._id;
-              Promise.all([
-                sendEmail('New Order Confirmed - Fitzone', adminEmailContent, adminEmailAddress, 'Fitzone Admin', 'ADMIN_NOTIFICATION', attachments)
-                  .then(sent => {
-                    if (sent) console.log(`✅ Background: Admin email sent for ${updatedOrder.orderId}.`);
-                    else console.error(`❌ Background: Admin email returned false for ${updatedOrder.orderId}.`);
-                    return sent;
-                  })
-                  .catch(err => {
-                    console.error(`❌ Background: Admin email threw error for ${updatedOrder.orderId}:`, err.code, err.responseCode, err.message);
-                    return false;
-                  }),
-
-                sendEmail('Your Order has been Confirmed! - Fitzone', customerEmailContent, updatedOrder.customerInfo.email, `${updatedOrder.customerInfo.firstName} ${updatedOrder.customerInfo.lastName}`, 'CUSTOMER_CONFIRMATION', attachments)
-                  .then(sent => {
-                    if (sent) console.log(`✅ Background: Customer email sent for ${updatedOrder.orderId}.`);
-                    else console.error(`❌ Background: Customer email returned false for ${updatedOrder.orderId}.`);
-                    return sent;
-                  })
-                  .catch(err => {
-                    console.error(`❌ Background: Customer email threw error for ${updatedOrder.orderId}:`, err.code, err.responseCode, err.message);
-                    return false;
-                  })
-              ]).then(async ([adminSent, customerSent]) => {
-                if (!adminSent && !customerSent) {
-                  // Both failed — reset the flag so Razorpay's retry webhook can try again
-                  console.warn(`⚠️ Background: Both emails failed for order ${updatedOrder.orderId}. Resetting emailSent=false for retry...`);
-                  await Order.findByIdAndUpdate(orderIdToReset, { $set: { emailSent: false } });
-                }
-              });
-            } else {
-              console.log(`⚠️ Emails already processed by another worker/webhook for order: ${order.orderId}.`);
-            }
-          }
-        }
-      }
+      await processPaidOrdersAndNotify(orders, razorpay_payment_id, 'VERIFY');
 
       res.status(200).json({ success: true, message: 'Payment verified successfully' });
     } else {
@@ -437,81 +452,7 @@ const razorpayWebhook = async (req, res) => {
       const orders = await Order.find({ paymentId: razorpayOrderId });
       console.log(`✅ Webhook: Found ${orders.length} orders matching paymentId ${razorpayOrderId}`);
 
-      for (const order of orders) {
-        console.log(`✅ Webhook: Processing order ${order.orderId}. Current emailSent: ${order.emailSent}`);
-
-        let needsEmail = !order.emailSent;
-
-        if (order.paymentStatus !== 'paid' || needsEmail) {
-          order.paymentStatus = 'paid';
-          order.paymentId = paymentId;
-          await order.save();
-
-          if (needsEmail) {
-            console.log(`✅ Webhook: Triggering confirmation emails in background for order ${order.orderId}`);
-
-            // Atomically claim the email send slot — prevents duplicate sends
-            const updatedOrder = await Order.findOneAndUpdate(
-              { _id: order._id, emailSent: false },
-              { $set: { emailSent: true } },
-              { new: true }
-            );
-
-            if (updatedOrder) {
-              const adminEmailContent = generateOrderEmailHtml(updatedOrder, true);
-              const customerEmailContent = generateOrderEmailHtml(updatedOrder, false);
-              const adminEmailAddress = process.env.ADMIN_EMAIL || 'kavinath50@gmail.com';
-
-              let attachments = [];
-              try {
-                const pdfBuffer = generateInvoicePdf(updatedOrder);
-                attachments.push({
-                  filename: `Invoice-${updatedOrder.orderId}.pdf`,
-                  content: pdfBuffer,
-                  contentType: 'application/pdf'
-                });
-              } catch (pdfErr) {
-                console.error(`❌ Webhook: Failed to generate invoice PDF for ${updatedOrder.orderId}:`, pdfErr.message);
-              }
-
-              // Send both emails and track results
-              // If BOTH fail, reset emailSent=false so Razorpay's next webhook retry can try again
-              const orderIdToReset = updatedOrder._id;
-              Promise.all([
-                sendEmail('New Order Confirmed - Fitzone', adminEmailContent, adminEmailAddress, 'Fitzone Admin', 'WEBHOOK_ADMIN', attachments)
-                  .then(sent => {
-                    if (sent) console.log(`✅ Webhook Background: Admin order email sent for ${updatedOrder.orderId}.`);
-                    else console.error(`❌ Webhook Background: Admin email returned false for ${updatedOrder.orderId}.`);
-                    return sent;
-                  })
-                  .catch(err => {
-                    console.error(`❌ Webhook Background: Admin email threw error for ${updatedOrder.orderId}:`, err.code, err.responseCode, err.message);
-                    return false;
-                  }),
-
-                sendEmail('Your Order has been Confirmed! - Fitzone', customerEmailContent, updatedOrder.customerInfo.email, `${updatedOrder.customerInfo.firstName} ${updatedOrder.customerInfo.lastName}`, 'WEBHOOK_CUSTOMER', attachments)
-                  .then(sent => {
-                    if (sent) console.log(`✅ Webhook Background: Customer order email sent for ${updatedOrder.orderId}.`);
-                    else console.error(`❌ Webhook Background: Customer email returned false for ${updatedOrder.orderId}.`);
-                    return sent;
-                  })
-                  .catch(err => {
-                    console.error(`❌ Webhook Background: Customer email threw error for ${updatedOrder.orderId}:`, err.code, err.responseCode, err.message);
-                    return false;
-                  })
-              ]).then(async ([adminSent, customerSent]) => {
-                if (!adminSent && !customerSent) {
-                  // Both failed — reset the flag so Razorpay's retry webhook can try again
-                  console.warn(`⚠️ Webhook Background: Both emails failed for order ${updatedOrder.orderId}. Resetting emailSent=false for retry...`);
-                  await Order.findByIdAndUpdate(orderIdToReset, { $set: { emailSent: false } });
-                }
-              });
-            } else {
-              console.log(`⚠️ Webhook: Emails already processed by client verification for order ${order.orderId}.`);
-            }
-          }
-        }
-      }
+      await processPaidOrdersAndNotify(orders, paymentId, 'WEBHOOK');
     }
 
     res.status(200).send('OK');
